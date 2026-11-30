@@ -7,7 +7,7 @@
 
 A Windows desktop application that automates population structure analysis of genotype data. It wraps the standard command-line toolchain — **STRUCTURE → Structure Harvester → CLUMPP → Distruct** — in a single project-based GUI: from loading a data file to exporting the final bar plot.
 
-> Developed as a bachelor's thesis at Brno University of Technology (VUT v Brně), study programme *Automatizace a měřicí technika*.
+> Developed as a bachelor's thesis at Brno University of Technology (VUT), within the Automation and Measurement Technology study programme.
 
 ## Features
 
