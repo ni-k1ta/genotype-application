@@ -56,6 +56,7 @@
                           VerticalAlignment="Bottom">
                     <Grid Width="173">
                         <TextBox x:Name="projectNameTextBox"
+                                 FontWeight="Light"
                                  Width="173"
                                  Text="{Binding ProjectName,
                                         ValidatesOnNotifyDataErrors=True,
@@ -90,6 +91,7 @@
 
                     <Grid Width="238">
                         <TextBox x:Name="projectPathTextBox"
+                                 FontWeight="Light"
                                  Width="238"
                                  Text="{Binding ProjectPath, ValidatesOnNotifyDataErrors=True, UpdateSourceTrigger=PropertyChanged}" />
 
@@ -253,23 +255,14 @@
 
                                     <Button Grid.Column="2"
                                             Content="✕"
-                                            Width="16"
-                                            Height="16"
-                                            VerticalAlignment="Center"
+                                            Style="{StaticResource Icon}"
                                             Command="{Binding DataContext.RemoveRecentProjectCommand, RelativeSource={RelativeSource AncestorType=ListView}}"
                                             CommandParameter="{Binding}"
-                                            ToolTip="Remove from recent projects"
-                                            Background="Transparent"
-                                            BorderThickness="0" />
+                                            ToolTip="Remove from recent projects" />
                                 </Grid>
                             </DataTemplate>
                         </ListView.ItemTemplate>
 
-                        <!--<ListView.InputBindings>
-                            <MouseBinding MouseAction="LeftDoubleClick"
-                                          Command="{Binding OpenRecentProjectCommand}"
-                                          CommandParameter="{Binding SelectedRecentProject}" />
-                        </ListView.InputBindings>-->
                     </ListView>
                 </Grid>
             </GroupBox>

@@ -107,4 +107,19 @@
         </Style.Triggers>
     </Style>
 
+    <!-- the same arrow toggle for the project explorer of the main window (checked = explorer shown) -->
+    <Style TargetType="ToggleButton"
+           x:Key="ExplorerToggle"
+           BasedOn="{StaticResource ExpanderToggle}">
+        <Setter Property="ToolTip"
+                Value="Show project explorer" />
+        <Style.Triggers>
+            <Trigger Property="IsChecked"
+                     Value="True">
+                <Setter Property="ToolTip"
+                        Value="Hide project explorer" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
 </ResourceDictionary>

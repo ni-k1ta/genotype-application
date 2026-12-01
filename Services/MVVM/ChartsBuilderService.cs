@@ -10,7 +10,7 @@ namespace GenotypeApplication.Services.MVVM
     {
         private static readonly OxyColor MarkerColor = OxyColors.SteelBlue;
         private static readonly OxyColor ErrorBarColor = OxyColors.Black;
-        private static readonly OxyColor OptimalColor = OxyColor.FromRgb(200, 30, 45);
+        private static readonly OxyColor OptimalColor = OxyColor.FromRgb(196, 78, 82);
 
         public (PlotModel MeanLnPK, PlotModel LnPrimeK, PlotModel LnDoublePrimeK, PlotModel DeltaK) BuildCharts(List<EvannoParametersModel> data)
         {
@@ -119,23 +119,33 @@ namespace GenotypeApplication.Services.MVVM
             var optimal = data.Where(r => r.DeltaK is not null).MaxBy(r => r.DeltaK!.Value);
             if (optimal != null)
             {
+                // a thin dashed guide line at the optimal K and a ring around its point, in the chart's own style
+                model.Annotations.Add(new LineAnnotation
+                {
+                    Type = LineAnnotationType.Vertical,
+                    X = optimal.K,
+                    Color = OptimalColor,
+                    LineStyle = LineStyle.Dash,
+                    StrokeThickness = 0.8,
+                    Text = $"K = {optimal.K}",
+                    TextColor = OptimalColor,
+                    FontSize = 11,
+                    TextOrientation = AnnotationTextOrientation.Horizontal,
+                    TextHorizontalAlignment = HorizontalAlignment.Left,
+                    TextVerticalAlignment = VerticalAlignment.Top,
+                    TextPadding = 4,
+                    Layer = AnnotationLayer.BelowSeries
+                });
                 model.Annotations.Add(new PointAnnotation
                 {
                     X = optimal.K,
                     Y = optimal.DeltaK!.Value,
                     Shape = MarkerType.Circle,
-                    Size = 6,
-                    Fill = OptimalColor,
-                    Stroke = OxyColors.White,
-                    StrokeThickness = 1,
-                    Text = $"Optimal K = {optimal.K}",
-                    TextColor = OptimalColor,
-                    FontWeight = FontWeights.Bold,
-                    TextVerticalAlignment = VerticalAlignment.Bottom
+                    Size = 5,
+                    Fill = OxyColors.Transparent,
+                    Stroke = OptimalColor,
+                    StrokeThickness = 1
                 });
-
-                // leave room for the label above the maximum
-                model.Axes[1].MaximumPadding = 0.2;
             }
 
             return model;

@@ -103,7 +103,11 @@ namespace GenotypeApplication.Tests
             Assert.Equal(2, ChartsBuilderService.GetOptimalK(data));
 
             var (_, _, _, deltaK) = new ChartsBuilderService().BuildCharts(data);
-            Assert.Single(deltaK.Annotations);
+            // guide line and marker at the optimal K
+            var line = Assert.Single(deltaK.Annotations.OfType<OxyPlot.Annotations.LineAnnotation>());
+            Assert.Equal(2, line.X);
+            var marker = Assert.Single(deltaK.Annotations.OfType<OxyPlot.Annotations.PointAnnotation>());
+            Assert.Equal(2, marker.X);
         }
 
         [Fact]
