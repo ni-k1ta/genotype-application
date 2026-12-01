@@ -1,7 +1,5 @@
 ﻿using GenotypeApplication.Models.CLUMPP;
 using GenotypeApplication.MVVM.Infrastructure;
-using System.ComponentModel.DataAnnotations;
-using System.IO.Compression;
 
 namespace GenotypeApplication.Models
 {

@@ -14,23 +14,33 @@ A Windows desktop application that automates population structure analysis of ge
 ## Features
 
 - **Input file detection** — automatically recognizes the STRUCTURE data file layout (ploidy, marker/locus rows, label, population, flag, location and phenotype columns, missing value code) and highlights the detected regions in a data viewer.
-- **Projects and parameter sets** — work is organized into projects (`.aproj`) with multiple named parameter sets; each set tracks which pipeline stages have been completed.
-- **STRUCTURE** — full main / extra parameter editor (ancestry and allele frequency models, burn-in and MCMC lengths, K range, iterations per K), runs executed in parallel on a configurable number of CPU cores.
-- **Structure Harvester** — Evanno method (ΔK) with built-in charts to choose the optimal K.
+- **Projects and parameter sets** — work is organized into projects (`.aproj`) with multiple named parameter sets; each set tracks which pipeline stages have been completed. Sets can be duplicated to start a new processing cycle, carry a note and show their parameters, dates and note on hover.
+- **STRUCTURE** — full main / extra parameter editor (ancestry and allele frequency models, burn-in and MCMC lengths, K range, iterations per K), runs executed in parallel on a configurable number of CPU cores, each run with its own random seed. An interrupted run (stopped, failed or the application closed) can be continued — only the missing runs are computed.
+- **Structure Harvester** — Evanno method (ΔK) with built-in charts; the optimal K (maximum ΔK) is highlighted.
 - **CLUMPP** — alignment of replicate runs with selectable algorithm (FullSearch / Greedy / LargeKGreedy) and multiple saved configurations.
-- **Distruct** — bar plot generation with per-cluster color assignment, ColorBrewer palettes, layout options, preview and export to PNG, JPEG, BMP or PDF (via Ghostscript).
+- **Distruct** — bar plot generation with per-cluster colors and ColorBrewer palettes (stored with the configuration), layout options, preview and export of one or all K to PNG, JPEG, BMP or PDF (via Ghostscript) into a folder of your choice.
 - Progress tracking, cancellation and a log panel for every external program.
+
+### Running a stage again
+
+When a stage is run again on a set whose later stages already have results, the application asks whether to
+
+- **create a copy** of the set (or of the CLUMPP configuration) and run there — the existing results stay untouched, or
+- **overwrite** — the results of the later stages are removed (their configurations are kept).
 
 ## Requirements
 
 - Windows 10 or 11 (x64)
-- [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)
+
+The release archive is self-contained: the .NET runtime and all external programs are included, nothing has to be installed.
 
 ## Installation
 
 Download the archive from the [latest release](https://github.com/ni-k1ta/genotype-application/releases/latest), extract it and run `GenotypeApplication.exe`.
 
 The `External programs` folder must stay next to the executable — the application invokes the bundled tools from there.
+
+New projects are created in `Documents\GenotypeApplication\Projects` by default; the list of recently opened projects is stored in `%LocalAppData%\GenotypeApplication\recent_projects.json` (a list from version 1.x is moved there automatically).
 
 ## Workflow
 
@@ -40,8 +50,6 @@ The `External programs` folder must stay next to the executable — the applicat
 4. Run **Structure Harvester** and pick K using the Evanno ΔK chart.
 5. Align the replicate runs with **CLUMPP**.
 6. Configure colors and layout in **Distruct**, preview and export the plot.
-
-Recently opened projects are listed on the start screen (`recent_projects.json` next to the executable).
 
 ## Bundled external programs
 
@@ -63,9 +71,20 @@ Requires the [.NET 8 SDK](https://dotnet.microsoft.com/download) or newer.
 ```powershell
 dotnet build GenotypeApplication.csproj -c Release
 dotnet run --project GenotypeApplication.csproj
+
+# self-contained release build (as published in the releases)
+dotnet publish GenotypeApplication.csproj -c Release -r win-x64 --self-contained true -o publish
 ```
 
-Dependencies: [Extended.Wpf.Toolkit](https://github.com/xceedsoftware/wpftoolkit), [gong-wpf-dragdrop](https://github.com/punker76/gong-wpf-dragdrop), [Microsoft.Xaml.Behaviors.Wpf](https://github.com/microsoft/XamlBehaviorsWpf), [OxyPlot](https://github.com/oxyplot/oxyplot).
+### Tests
+
+```powershell
+dotnet test tests/GenotypeApplication.Tests/GenotypeApplication.Tests.csproj
+```
+
+Besides unit tests, the test project runs the bundled external programs on a small synthetic data set through the application services (the whole STRUCTURE → Structure Harvester → CLUMPP → Distruct → Ghostscript chain, continuing interrupted runs, cancellation, error reporting).
+
+Dependencies: [Extended.Wpf.Toolkit](https://github.com/xceedsoftware/wpftoolkit), [gong-wpf-dragdrop](https://github.com/punker76/gong-wpf-dragdrop), [Microsoft.Xaml.Behaviors.Wpf](https://github.com/microsoft/XamlBehaviorsWpf), [OxyPlot](https://github.com/oxyplot/oxyplot); tests: [xUnit](https://xunit.net/).
 
 ## License
 

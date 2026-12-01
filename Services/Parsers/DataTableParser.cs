@@ -47,7 +47,6 @@ namespace GenotypeApplication.Services.Parsers
             {
                 throw new FileNotFoundException("Data file was not found.", fnfe.FileName);
             }
-            catch (Exception) { throw; }
         }
     }
 }

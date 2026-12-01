@@ -41,20 +41,16 @@ namespace GenotypeApplication.Services.Application_configuration
 
             if (data.IsEmpty) throw new InvalidDataException("Data table from data file can't be empty!");
 
-            try
+            var dataDetectionModel = new DataDetectionModel(data);
+
+            foreach (var detector in _detectors)
             {
-                var dataDetectionModel = new DataDetectionModel(data);
-
-                foreach (var detector in _detectors)
-                {
-                    detector.Detect(dataDetectionModel);
-                }
-
-                if (!IsFormatMatchesWithData(dataDetectionModel.Data, dataDetectionModel.Format)) throw new FormatException();
-
-                return dataDetectionModel.Format;
+                detector.Detect(dataDetectionModel);
             }
-            catch (Exception) { throw; }
+
+            if (!IsFormatMatchesWithData(dataDetectionModel.Data, dataDetectionModel.Format)) throw new FormatException();
+
+            return dataDetectionModel.Format;
         }
         public bool IsFormatMatchesWithData(DataTableModel? data, DataFileFormatModel format)
         {

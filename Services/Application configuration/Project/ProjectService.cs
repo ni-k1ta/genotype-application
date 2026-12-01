@@ -43,10 +43,6 @@ namespace GenotypeApplication.Services.Project
             {
                 throw new InvalidDataException("Invalid project configuration data.");
             }
-            catch (Exception)
-            {
-                throw;
-            }
         }
 
         public async Task SaveAsync(ProjectConfigurationModel projectModel)
@@ -63,53 +59,42 @@ namespace GenotypeApplication.Services.Project
             ArgumentNullException.ThrowIfNull(newProjectModel);
             ArgumentNullException.ThrowIfNull(oldProjectModel);
 
-            try
+            if (newProjectModel.Path != oldProjectModel.Path)
             {
-                if (newProjectModel.Path != oldProjectModel.Path)
+                string fullNewProjectPath = Path.Combine(newProjectModel.Path, oldProjectModel.Name);
+                string fullOldProjectPath = Path.Combine(oldProjectModel.Path, oldProjectModel.Name);
+
+                if (!IsProjectExist(fullNewProjectPath) && IsProjectExist(fullOldProjectPath))
+                    _directoryService.CopyDirectory(fullOldProjectPath, fullNewProjectPath);
+            }
+
+            if (newProjectModel.Name != oldProjectModel.Name)
+            {
+                string fullOldProjectName = Path.Combine(newProjectModel.Path, oldProjectModel.Name);
+                string fullNewProjectName = Path.Combine(newProjectModel.Path, newProjectModel.Name);
+
+                Directory.Move(fullOldProjectName, fullNewProjectName);
+
+                string oldProjectConfigFileName = Path.ChangeExtension(oldProjectModel.Name, PROJECT_FILE_EXTENSION);
+
+                string fullOldProjectConfigFilePath = Path.Combine(fullNewProjectName, oldProjectConfigFileName);
+
+                if (File.Exists(fullOldProjectConfigFilePath))
                 {
-                    string fullNewProjectPath = Path.Combine(newProjectModel.Path, oldProjectModel.Name);
-                    string fullOldProjectPath = Path.Combine(oldProjectModel.Path, oldProjectModel.Name);
+                    string newProjectConfigFileName = Path.ChangeExtension(newProjectModel.Name, PROJECT_FILE_EXTENSION);
 
-                    if (!IsProjectExist(fullNewProjectPath) && IsProjectExist(fullOldProjectPath))
-                        _directoryService.CopyDirectory(fullOldProjectPath, fullNewProjectPath);
-                }
+                    string fullNewProjectConfigFilePath = Path.Combine(fullNewProjectName, newProjectConfigFileName);
 
-                if (newProjectModel.Name != oldProjectModel.Name)
-                {
-                    string fullOldProjectName = Path.Combine(newProjectModel.Path, oldProjectModel.Name);
-                    string fullNewProjectName = Path.Combine(newProjectModel.Path, newProjectModel.Name);
-
-                    Directory.Move(fullOldProjectName, fullNewProjectName);
-
-                    string oldProjectConfigFileName = Path.ChangeExtension(oldProjectModel.Name, PROJECT_FILE_EXTENSION);
-
-                    string fullOldProjectConfigFilePath = Path.Combine(fullNewProjectName, oldProjectConfigFileName);
-
-                    if (File.Exists(fullOldProjectConfigFilePath))
-                    {
-                        string newProjectConfigFileName = Path.ChangeExtension(newProjectModel.Name, PROJECT_FILE_EXTENSION);
-
-                        string fullNewProjectConfigFilePath = Path.Combine(fullNewProjectName, newProjectConfigFileName);
-
-                        File.Move(fullOldProjectConfigFilePath, fullNewProjectConfigFilePath);
-                    }
+                    File.Move(fullOldProjectConfigFilePath, fullNewProjectConfigFilePath);
                 }
             }
-            catch (Exception) { throw; }
         }
 
         public void Remove(string fullProjectFolderPath)
         {
             if (!IsProjectExist(fullProjectFolderPath)) return;
 
-            try
-            {
-                _directoryService.DeleteDirectory(fullProjectFolderPath);
-            }
-            catch (Exception)
-            {
-                throw;
-            }
+            _directoryService.DeleteDirectory(fullProjectFolderPath);
         }
 
         public bool IsProjectExist(string fullProjectFolderPath)

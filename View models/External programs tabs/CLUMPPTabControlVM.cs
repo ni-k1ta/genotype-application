@@ -11,9 +11,7 @@ using GenotypeApplication.Services.Set;
 using GenotypeApplication.View_models.External_programs_tabs;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
-using System.Configuration;
 using System.IO;
-using System.Reflection;
 using System.Windows.Input;
 
 namespace GenotypeApplication.View_models
@@ -149,7 +147,6 @@ namespace GenotypeApplication.View_models
                 });
             };
 
-            //workflowState.NewSetCreated += ResetProgress;
         }
 
         protected override void ResetProgress()
@@ -668,88 +665,80 @@ namespace GenotypeApplication.View_models
         }
         private async Task CreateNewConfigurationAsync(CLUMPPConfigurationModel configurationModel, string fullCurrentSetFolderPath, bool isPop, int popCount, bool isIndv, int indvCount)
         {
-            try
-            {
-                _clumppInteractionService.PrepareCLUMPPDirectory(fullCurrentSetFolderPath);
+            _clumppInteractionService.PrepareCLUMPPDirectory(fullCurrentSetFolderPath);
 
-                await _clumppInteractionService.PrepareConfiguration(fullCurrentSetFolderPath, configurationModel, isPop, popCount, isIndv, indvCount);
+            await _clumppInteractionService.PrepareConfiguration(fullCurrentSetFolderPath, configurationModel, isPop, popCount, isIndv, indvCount);
 
-                CurrentCLUMPPConfigurationModel = null;
+            CurrentCLUMPPConfigurationModel = null;
 
-                WorkflowState.AddNewCLUMPPConfiguration(configurationModel);
-                SetField(ref _currentCLUMPPConfigurationModel, configurationModel, null);
-                SetField(ref _selectedComboBoxConfigurationParameters, configurationModel, nameof(SelectedComboBoxConfigurationParameters));
-                WorkflowState.CurrentCLUMPPConfigurationModel = configurationModel;
+            WorkflowState.AddNewCLUMPPConfiguration(configurationModel);
+            SetField(ref _currentCLUMPPConfigurationModel, configurationModel, null);
+            SetField(ref _selectedComboBoxConfigurationParameters, configurationModel, nameof(SelectedComboBoxConfigurationParameters));
+            WorkflowState.CurrentCLUMPPConfigurationModel = configurationModel;
 
-                _messageService.ShowInformation($"Configuration \"{configurationModel.ParametersName}\" was successfully created.");
-            }
-            catch (Exception) { throw; }
+            _messageService.ShowInformation($"Configuration \"{configurationModel.ParametersName}\" was successfully created.");
         }
         private async Task<bool> UpdateExistingConfigurationAsync(CLUMPPConfigurationModel configuration, string fullCurrentSetFolderPath, bool isPop, int popCount, bool isIndv, int indvCount)
         {
-            try
+            if (CurrentSet == null) throw new InvalidOperationException("Current set is null on UpdateExistingConfigurationAsync() step.");
+            if (CurrentCLUMPPConfigurationModel == null) throw new InvalidOperationException("Current configuration is null on UpdateExistingConfigurationAsync() step.");
+
+            if (!_clumppInteractionService.IsConfigurationExist(fullCurrentSetFolderPath, CurrentCLUMPPConfigurationModel.ParametersName))
             {
-                if (CurrentSet == null) throw new InvalidOperationException("Current set is null on UpdateExistingConfigurationAsync() step.");
-                if (CurrentCLUMPPConfigurationModel == null) throw new InvalidOperationException("Current configuration is null on UpdateExistingConfigurationAsync() step.");
+                _messageService.ShowError($"Configuration with name \"{CurrentCLUMPPConfigurationModel.ParametersName}\" was not found. Unable to save changes.");
+                return false;
+            }
 
-                if (!_clumppInteractionService.IsConfigurationExist(fullCurrentSetFolderPath, CurrentCLUMPPConfigurationModel.ParametersName))
+            var forFairComparison = _changesTracker.GetSnapshot();
+
+            if (CurrentCLUMPPConfigurationModel.ParametersName != configuration.ParametersName)
+            {
+                await _clumppInteractionService.RenameConfiguration(fullCurrentSetFolderPath, CurrentCLUMPPConfigurationModel.ParametersName, configuration.ParametersName);
+
+                CurrentCLUMPPConfigurationModel.ParametersName = configuration.ParametersName;
+                ConfigurationName = configuration.ParametersName;
+                forFairComparison?.ParametersName = CurrentCLUMPPConfigurationModel.ParametersName;
+            }
+
+            configuration.C = forFairComparison?.C ?? configuration.C;
+            configuration.DATATYPE = forFairComparison?.DATATYPE ?? configuration.DATATYPE;
+            configuration.HasIndvResults = forFairComparison?.HasIndvResults ?? configuration.HasIndvResults;
+            configuration.HasPopResults = forFairComparison?.HasPopResults ?? configuration.HasPopResults;
+            configuration.IsProcessed = forFairComparison?.IsProcessed ?? configuration.IsProcessed;
+
+            ParametersChangesTracker<CLUMPPConfigurationModel> parametersChangesTracker = new ParametersChangesTracker<CLUMPPConfigurationModel>();
+            parametersChangesTracker.TakeModelSnapshot(forFairComparison ?? new CLUMPPConfigurationModel());
+            
+            if (parametersChangesTracker.HasChanges(configuration) || _savedDataTypeParameters != (isPop, PopsCount, isIndv, IndvsCount))
+            {
+                if (CurrentCLUMPPConfigurationModel.IsProcessed)
                 {
-                    _messageService.ShowError($"Configuration with name \"{CurrentCLUMPPConfigurationModel.ParametersName}\" was not found. Unable to save changes.");
-                    return false;
-                }
+                    var willCreateNewConfiguration = _messageService.ShowQuetion("Changing the parameters will reset the processing progress made in later stages. Do you want to create a new configuration with the current settings?");
 
-                var forFairComparison = _changesTracker.GetSnapshot();
-
-                if (CurrentCLUMPPConfigurationModel.ParametersName != configuration.ParametersName)
-                {
-                    await _clumppInteractionService.RenameConfiguration(fullCurrentSetFolderPath, CurrentCLUMPPConfigurationModel.ParametersName, configuration.ParametersName);
-
-                    CurrentCLUMPPConfigurationModel.ParametersName = configuration.ParametersName;
-                    ConfigurationName = configuration.ParametersName;
-                    forFairComparison?.ParametersName = CurrentCLUMPPConfigurationModel.ParametersName;
-                }
-
-                configuration.C = forFairComparison?.C ?? configuration.C;
-                configuration.DATATYPE = forFairComparison?.DATATYPE ?? configuration.DATATYPE;
-                configuration.HasIndvResults = forFairComparison?.HasIndvResults ?? configuration.HasIndvResults;
-                configuration.HasPopResults = forFairComparison?.HasPopResults ?? configuration.HasPopResults;
-                configuration.IsProcessed = forFairComparison?.IsProcessed ?? configuration.IsProcessed;
-
-                ParametersChangesTracker<CLUMPPConfigurationModel> parametersChangesTracker = new ParametersChangesTracker<CLUMPPConfigurationModel>();
-                parametersChangesTracker.TakeModelSnapshot(forFairComparison ?? new CLUMPPConfigurationModel());
-                
-                if (parametersChangesTracker.HasChanges(configuration) || _savedDataTypeParameters != (isPop, PopsCount, isIndv, IndvsCount))
-                {
-                    if (CurrentCLUMPPConfigurationModel.IsProcessed)
+                    if (willCreateNewConfiguration)
                     {
-                        var willCreateNewConfiguration = _messageService.ShowQuetion("Changing the parameters will reset the processing progress made in later stages. Do you want to create a new configuration with the current settings?");
-
-                        if (willCreateNewConfiguration)
-                        {
-                            SelectedComboBoxConfigurationParameters = _createNewSetPlaceholder;
-                        }
-                        else
-                        {
-                            var savedConfiguration = _changesTracker.GetSnapshot();
-
-                            if (savedConfiguration is null) throw new InvalidOperationException("Saved configuration snapshot is null on UpdateExistingConfigurationAsync() step.");
-
-                            SetConfigurationParameters(savedConfiguration, isPop, popCount, isIndv, indvCount);
-
-                            _isCreatingNewConfiguration = false;
-                            _wasSaved = true;
-                        }
-                        return false;
+                        SelectedComboBoxConfigurationParameters = _createNewSetPlaceholder;
                     }
                     else
                     {
-                        await _clumppInteractionService.PrepareConfiguration(fullCurrentSetFolderPath, configuration, isPop, popCount, isIndv, indvCount);
+                        var savedConfiguration = _changesTracker.GetSnapshot();
+
+                        if (savedConfiguration is null) throw new InvalidOperationException("Saved configuration snapshot is null on UpdateExistingConfigurationAsync() step.");
+
+                        SetConfigurationParameters(savedConfiguration, isPop, popCount, isIndv, indvCount);
+
+                        _isCreatingNewConfiguration = false;
+                        _wasSaved = true;
                     }
+                    return false;
                 }
-                _messageService.ShowInformation($"Configuration \"{configuration.ParametersName}\" was successfully updated.");
-                return true;
+                else
+                {
+                    await _clumppInteractionService.PrepareConfiguration(fullCurrentSetFolderPath, configuration, isPop, popCount, isIndv, indvCount);
+                }
             }
-            catch (Exception) { throw; }
+            _messageService.ShowInformation($"Configuration \"{configuration.ParametersName}\" was successfully updated.");
+            return true;
         }
 
         private async Task StartCLUMPPAsync()
@@ -766,9 +755,22 @@ namespace GenotypeApplication.View_models
 
             int kFrom = KFrom;
             int kTo = KTo;
-            var configurationName = CurrentCLUMPPConfigurationModel.ParametersName;
             var isPop = IsPop;
             var isIndv = IsIndv;
+
+            // Distruct results of this configuration would no longer correspond to the new CLUMPP results
+            try
+            {
+                if (!await ConfirmConfigurationRerunAsync(isPop, isIndv)) return;
+            }
+            catch (Exception ex)
+            {
+                _messageService.ShowError($"Failed to prepare the configuration for a new run: {ex.Message}");
+                return;
+            }
+            if (CurrentCLUMPPConfigurationModel == null || CurrentSet == null) return;
+
+            var configurationName = CurrentCLUMPPConfigurationModel.ParametersName;
 
             if (!_userSure && CurrentCLUMPPConfigurationModel.M == 1 && !IsCLUMPPFullSearchOptimal.Calculate(kTo, CurrentCLUMPPConfigurationModel.R))
             {
@@ -828,6 +830,72 @@ namespace GenotypeApplication.View_models
                 }
             }
         }
+        /// <summary>
+        /// If Distruct results exist for the current configuration: run in a copy of the configuration (yes),
+        /// overwrite and remove those Distruct results (no) or cancel (returns false).
+        /// </summary>
+        private async Task<bool> ConfirmConfigurationRerunAsync(bool isPop, bool isIndv)
+        {
+            if (CurrentSet == null || CurrentCLUMPPConfigurationModel == null) return false;
+
+            var set = CurrentSet;
+            var configuration = CurrentCLUMPPConfigurationModel;
+            var fullSetFolderPath = Path.Combine(_fullProjectFolderPath, set.Name);
+            var distructFolder = Path.Combine(fullSetFolderPath, DistructConstants.DISTRUCT_FOLDER_NAME, configuration.ParametersName);
+
+            bool hasDistructResults = Directory.Exists(distructFolder) &&
+                Directory.EnumerateDirectories(distructFolder, DistructConstants.DISTRUCT_RESULTS_FOLDER_NAME, SearchOption.AllDirectories)
+                         .Any(d => Directory.EnumerateFiles(d).Any());
+
+            if (!hasDistructResults) return true;
+
+            var answer = _messageService.ShowExpandedQuetion(
+                $"Configuration \"{configuration.ParametersName}\" already has Distruct results, which would no longer correspond to the new run.\n\n" +
+                "Yes - create a copy of the configuration and run it (the current results stay untouched).\n" +
+                "No - overwrite: the Distruct results of this configuration will be removed.\n" +
+                "Cancel - do nothing.");
+
+            if (answer == null) return false;
+
+            if (answer == false)
+            {
+                foreach (var resultsFolder in Directory.GetDirectories(distructFolder, DistructConstants.DISTRUCT_RESULTS_FOLDER_NAME, SearchOption.AllDirectories))
+                    foreach (var file in Directory.GetFiles(resultsFolder)) // exported images (subfolder) are kept
+                        File.Delete(file);
+
+                // the set stays processed by Distruct only if other configurations still have results
+                var distructRoot = Path.Combine(fullSetFolderPath, DistructConstants.DISTRUCT_FOLDER_NAME);
+                bool anyDistructResults = Directory.EnumerateDirectories(distructRoot, DistructConstants.DISTRUCT_RESULTS_FOLDER_NAME, SearchOption.AllDirectories)
+                                                   .Any(d => Directory.EnumerateFiles(d).Any());
+                if (!anyDistructResults && set.IsDistructProcessed)
+                {
+                    WorkflowState.MarkUnprocessedAndRefreshStage(set, SetProcessingStage.Distruct);
+                    await _setConfigurationService.SaveConfigFileAsync(fullSetFolderPath, set);
+                }
+                return true;
+            }
+
+            // copy of the configuration with a free name
+            var newName = configuration.ParametersName;
+            for (int i = 2; _clumppInteractionService.IsConfigurationExist(fullSetFolderPath, newName); i++)
+            {
+                var suffix = $"_{i}";
+                newName = (configuration.ParametersName.Length + suffix.Length > 30 ? configuration.ParametersName[..(30 - suffix.Length)] : configuration.ParametersName) + suffix;
+            }
+
+            var (copy, _, popCount, _, indvCount) = GetConfigurationParameters();
+            copy.ParametersName = newName;
+
+            await CreateNewConfigurationAsync(copy, fullSetFolderPath, isPop, popCount, isIndv, indvCount);
+
+            _changesTracker.TakeModelSnapshot(copy);
+            _savedDataTypeParameters = (isPop, popCount, isIndv, indvCount);
+            _isCreatingNewConfiguration = false;
+            _wasSaved = true;
+            ConfigurationName = newName;
+            return true;
+        }
+
         private bool CanStartCLUMPP()
         {
             return _wasSaved &&

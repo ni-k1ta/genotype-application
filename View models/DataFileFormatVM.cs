@@ -412,24 +412,20 @@ namespace GenotypeApplication.View_models
             ArgumentNullException.ThrowIfNull(dataFileFormatModel);
             ArgumentNullException.ThrowIfNullOrWhiteSpace(fullDataFilePath);
 
-            try
-            {
-                HighlightMap = null;
-                _calculatedDataFileFormatModel = dataFileFormatModel;
+            HighlightMap = null;
+            _calculatedDataFileFormatModel = dataFileFormatModel;
 
-                var parsedDataTable = _dataTableParser.Parse(fullDataFilePath);
+            var parsedDataTable = _dataTableParser.Parse(fullDataFilePath);
 
-                UIDispatcherHelper.RunOnUI(() => ParsedDataTable = new DataTableModel(parsedDataTable));
+            UIDispatcherHelper.RunOnUI(() => ParsedDataTable = new DataTableModel(parsedDataTable));
 
-                _isLiveHighlightEnabled = false;
+            _isLiveHighlightEnabled = false;
 
-                SetFormatValues(dataFileFormatModel);
+            SetFormatValues(dataFileFormatModel);
 
-                await ExecuteCalculationAsync();
+            await ExecuteCalculationAsync();
 
-                _isLiveHighlightEnabled = true;
-            }
-            catch (Exception) { throw; }
+            _isLiveHighlightEnabled = true;
             DataFileFullPath = fullDataFilePath;
         }
 

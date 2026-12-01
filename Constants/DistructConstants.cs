@@ -7,6 +7,7 @@
         public const string DISTRUCT_RESULTS_FOLDER_NAME = "Results";
         public const string DISTRUCT_OPTIONAL_FOLDER_NAME = "Optional";
         public const string DISTRUCT_CLUST_PERM_FOLDER = "Color palette";
+        public const string DISTRUCT_COLORS_FILE_NAME = "colors.json";
 
         [Flags]
         public enum OutputFormat

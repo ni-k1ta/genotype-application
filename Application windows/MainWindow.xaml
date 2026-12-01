@@ -31,6 +31,16 @@
         <BooleanToVisibilityConverter x:Key="BoolToVisConverter" />
         <conv:InverseBooleanConverter x:Key="InverseBool" />
 
+        <!-- parameter sets show their parameters, dates and the user note on hover -->
+        <Style x:Key="SetComboBoxItemStyle"
+               TargetType="ComboBoxItem"
+               BasedOn="{StaticResource {x:Type ComboBoxItem}}">
+            <Setter Property="ToolTip"
+                    Value="{Binding ToolTipText}" />
+            <Setter Property="ToolTipService.ShowDuration"
+                    Value="30000" />
+        </Style>
+
         <ControlTemplate x:Key="CleanTracker">
             <oxy:TrackerControl Position="{Binding Position}"
                                 LineExtents="{Binding PlotModel.PlotArea}"
@@ -364,8 +374,34 @@
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+
+                                <Button x:Name="duplicateSetButton"
+                                        Grid.Column="2"
+                                        Content="Duplicate"
+                                        Margin="0,0,5,0"
+                                        ToolTip="Create a copy of the set with the same parameters and data file (without results) to start a new processing cycle"
+                                        Style="{StaticResource Rounded}"
+                                        Command="{Binding DuplicateSetCommand}" />
+
+                                <Label Content="Note"
+                                       Grid.Row="1"
+                                       Grid.Column="0"
+                                       Margin="0,3,0,0" />
+                                <TextBox x:Name="parametersSetNoteTextBox"
+                                         Grid.Row="1"
+                                         Grid.Column="1"
+                                         Grid.ColumnSpan="2"
+                                         Margin="0,3,5,0"
+                                         FontWeight="Light"
+                                         ToolTip="Optional description of the set, shown when hovering over the set in the lists"
+                                         Text="{Binding SetNote, UpdateSourceTrigger=PropertyChanged}" />
 
                                 <ComboBox x:Name="parameterSetsComboBox"
                                           Width="100"
@@ -374,6 +410,7 @@
                                           ItemsSource="{Binding SetModelsComboBoxList}"
                                           SelectedItem="{Binding SelectedComboBoxSet, UpdateSourceTrigger=PropertyChanged}"
                                           DisplayMemberPath="Name"
+                                          ItemContainerStyle="{StaticResource SetComboBoxItemStyle}"
                                           IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBool}, UpdateSourceTrigger=PropertyChanged}" />
                                 <TextBox x:Name="parametersSetNameTextBox"
                                          Grid.Column="1"
@@ -1196,6 +1233,7 @@
                                               ItemsSource="{Binding FilteredSetModelsList}"
                                               SelectedItem="{Binding CurrentSet, UpdateSourceTrigger=PropertyChanged}"
                                               DisplayMemberPath="Name"
+                                          ItemContainerStyle="{StaticResource SetComboBoxItemStyle}"
                                               IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBool}, UpdateSourceTrigger=PropertyChanged}" />
 
                                     <StackPanel Orientation="Vertical"
@@ -1251,7 +1289,18 @@
                                           Grid.Row="0"
                                           ItemsSource="{Binding GraphSetModelsComboBoxItems}"
                                           SelectedItem="{Binding GraphSelectedSetModel, UpdateSourceTrigger=PropertyChanged}"
-                                          DisplayMemberPath="Name" />
+                                          DisplayMemberPath="Name"
+                                          ItemContainerStyle="{StaticResource SetComboBoxItemStyle}" />
+                                <TextBlock x:Name="optimalKTextBlock"
+                                           Grid.Column="0"
+                                           Grid.ColumnSpan="2"
+                                           Grid.Row="0"
+                                           Margin="110,0,110,0"
+                                           VerticalAlignment="Center"
+                                           FontWeight="SemiBold"
+                                           Foreground="#C81E2D"
+                                           TextWrapping="Wrap"
+                                           Text="{Binding OptimalKText}" />
                                 <Button x:Name="loadChartsButton"
                                         Content="Load charts"
                                         Grid.Column="1"
@@ -1377,6 +1426,7 @@
                                                   ItemsSource="{Binding FilteredSetModelsList}"
                                                   SelectedItem="{Binding CurrentSet, UpdateSourceTrigger=PropertyChanged}"
                                                   DisplayMemberPath="Name"
+                                          ItemContainerStyle="{StaticResource SetComboBoxItemStyle}"
                                                   IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBool}, UpdateSourceTrigger=PropertyChanged}" />
 
                                     </GroupBox>
@@ -1774,6 +1824,7 @@
                                                   ItemsSource="{Binding FilteredSetModelsList}"
                                                   SelectedItem="{Binding CurrentSet, UpdateSourceTrigger=PropertyChanged}"
                                                   DisplayMemberPath="Name"
+                                          ItemContainerStyle="{StaticResource SetComboBoxItemStyle}"
                                                   IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBool}, UpdateSourceTrigger=PropertyChanged}" />
 
                                     </GroupBox>
@@ -2110,12 +2161,58 @@
                                               VerticalAlignment="Bottom"
                                               HorizontalAlignment="Stretch">
                                         <StackPanel Orientation="Vertical"
-                                                    HorizontalAlignment="Center">
+                                                    HorizontalAlignment="Stretch">
                                             <ComboBox x:Name="exportKNumComboBox"
+                                                      HorizontalAlignment="Center"
+                                                      MinWidth="70"
                                                       ItemsSource="{Binding KForExportItems}"
                                                       SelectedItem="{Binding SelectedKForExport}" />
+                                            <DockPanel Margin="0,5,0,0">
+                                                <Button x:Name="resetExportFolderButton"
+                                                        DockPanel.Dock="Right"
+                                                        Content="✕"
+                                                        Margin="3,0,0,0"
+                                                        ToolTip="Use the default folder (Results\Exported of the configuration)"
+                                                        Style="{StaticResource Rounded}"
+                                                        Command="{Binding ResetExportFolderCommand}" />
+                                                <Button x:Name="selectExportFolderButton"
+                                                        DockPanel.Dock="Right"
+                                                        Content="..."
+                                                        Margin="3,0,0,0"
+                                                        ToolTip="Select the export folder"
+                                                        Style="{StaticResource Rounded}"
+                                                        Command="{Binding SelectExportFolderCommand}" />
+                                                <Grid>
+                                                    <TextBox x:Name="exportFolderTextBox"
+                                                             Text="{Binding ExportFolderPath, UpdateSourceTrigger=PropertyChanged}"
+                                                             ToolTip="{Binding ExportFolderPath}"
+                                                             IsReadOnly="True"
+                                                             FontWeight="Light"
+                                                             MinWidth="120" />
+                                                    <TextBlock Text="Default export folder"
+                                                               Foreground="LightGray"
+                                                               Margin="5,0,0,1"
+                                                               VerticalAlignment="Center"
+                                                               IsHitTestVisible="False">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock">
+                                                                <Setter Property="Visibility"
+                                                                        Value="Collapsed" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding Text, ElementName=exportFolderTextBox}"
+                                                                                 Value="">
+                                                                        <Setter Property="Visibility"
+                                                                                Value="Visible" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                </Grid>
+                                            </DockPanel>
                                             <Button x:Name="exportButton"
                                                     Content="Export"
+                                                    HorizontalAlignment="Center"
                                                     Margin="0,5,0,0"
                                                     Style="{StaticResource Rounded}"
                                                     Command="{Binding ExportCommand}" />

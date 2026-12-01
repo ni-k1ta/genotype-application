@@ -1,167 +1,99 @@
 ﻿using GenotypeApplication.Constants;
 using GenotypeApplication.Interfaces;
 using GenotypeApplication.Services.Application_configuration.Logger;
-using System.Diagnostics;
 using System.IO;
 
 namespace GenotypeApplication.Services.Application_configuration.External_program_interaction
 {
-    public class StructureHarvesterInteractionService
+    public class StructureHarvesterInteractionService : ExternalProgramServiceBase
     {
-        private readonly string STRUCTURE_HARVESTER_EXECUTABLE_FILE_NAME = StructureHarvesterConstants.STRUCTURE_HARVESTER_EXECUTABLE_FILE_NAME;
-        private readonly string STRUCTURE_HARVESTER_FOLDER_NAME = StructureHarvesterConstants.STRUCTURE_HARVESTER_FOLDER_NAME;
-        private readonly string STRUCTURE_HARVESTER_RESULTS_FOLDER_NAME = StructureHarvesterConstants.STRUCTURE_HARVESTER_RESULTS_FOLDER_NAME;
-        private readonly string EXTERNAL_PROGRAMS_FOLDER_PATH = PathConstants.EXTERNAL_PROGRAMS_DEFAULT_FOLDER_PATH;
-
-        private readonly string STRUCTURE_FOLDER_NAME = StructureConstants.STRUCTURE_FOLDER_NAME;
-        private readonly string STRUCTURE_RESULTS_FOLDER_NAME = StructureConstants.STRUCTURE_RESULTS_FOLDER_NAME;
-
-        private readonly IDirectoryService _directoryService;
-        private readonly IFileService _fileService;
-
-        private readonly object _lock = new();
-        private bool _isRunning;
-
-        private ProgramLogger _logger;
+        private const string STRUCTURE_HARVESTER_EXECUTABLE_FILE_NAME = StructureHarvesterConstants.STRUCTURE_HARVESTER_EXECUTABLE_FILE_NAME;
+        private const string STRUCTURE_HARVESTER_FOLDER_NAME = StructureHarvesterConstants.STRUCTURE_HARVESTER_FOLDER_NAME;
+        private const string STRUCTURE_HARVESTER_RESULTS_FOLDER_NAME = StructureHarvesterConstants.STRUCTURE_HARVESTER_RESULTS_FOLDER_NAME;
+        public const string EVANNO_FILE_NAME = "evanno.txt";
 
         public StructureHarvesterInteractionService(IDirectoryService directoryService, IFileService fileService, ProgramLogger logger)
-        {
-            _directoryService = directoryService;
-            _fileService = fileService;
-            _logger = logger;
-        }
+            : base(directoryService, fileService, logger) { }
+
+        public static string GetResultsFolderPath(string fullSetFolderPath) =>
+            Path.Combine(fullSetFolderPath, STRUCTURE_HARVESTER_FOLDER_NAME, STRUCTURE_HARVESTER_RESULTS_FOLDER_NAME);
+
+        public static bool HasEvannoResults(string fullSetFolderPath) =>
+            File.Exists(Path.Combine(GetResultsFolderPath(fullSetFolderPath), EVANNO_FILE_NAME));
 
         public void PrepareStructureHarvesterDirectory(string fullCurrentSetFolderPath)
         {
             ArgumentNullException.ThrowIfNullOrWhiteSpace(fullCurrentSetFolderPath);
-            var fullStructureHarvesterFolderPath = Path.Combine(fullCurrentSetFolderPath, STRUCTURE_HARVESTER_FOLDER_NAME);
-            Directory.CreateDirectory(fullStructureHarvesterFolderPath);
+            Directory.CreateDirectory(Path.Combine(fullCurrentSetFolderPath, STRUCTURE_HARVESTER_FOLDER_NAME));
         }
 
-        public async Task<(bool evanno, bool clumpp)> LoadConfiguration(string fullSetFolderPath)
+        public (bool evanno, bool clumpp) LoadConfiguration(string fullSetFolderPath)
         {
             ArgumentNullException.ThrowIfNullOrWhiteSpace(fullSetFolderPath);
 
-            var fullStructureHarvesterResultsFolderPath = Path.Combine(fullSetFolderPath, STRUCTURE_HARVESTER_FOLDER_NAME, STRUCTURE_HARVESTER_RESULTS_FOLDER_NAME);
-            if (!_directoryService.IsDirectoryExist(fullStructureHarvesterResultsFolderPath))
+            var resultsFolder = GetResultsFolderPath(fullSetFolderPath);
+            if (!_directoryService.IsDirectoryExist(resultsFolder))
                 throw new DirectoryNotFoundException($"Structure Harvester result folder for set {Path.GetFileName(fullSetFolderPath)} was not found.");
 
-            bool evanno = File.Exists(Path.Combine(fullStructureHarvesterResultsFolderPath, "evanno.txt"));
-
-            bool clumpp = Directory.EnumerateFiles(fullStructureHarvesterResultsFolderPath).Any(f =>
-                {
-                    var name = Path.GetFileName(f);
-                    return name.EndsWith(".indfile", StringComparison.OrdinalIgnoreCase) ||
-                           name.EndsWith(".popfile", StringComparison.OrdinalIgnoreCase);
-                });
-
-            return (evanno, clumpp);
+            return (HasEvannoResults(fullSetFolderPath), HasCLUMPPFiles(resultsFolder));
         }
+
+        private static bool HasCLUMPPFiles(string resultsFolder) =>
+            Directory.Exists(resultsFolder) && Directory.EnumerateFiles(resultsFolder).Any(f =>
+                f.EndsWith(".indfile", StringComparison.OrdinalIgnoreCase) ||
+                f.EndsWith(".popfile", StringComparison.OrdinalIgnoreCase));
 
         public async Task StartExecution(string fullSetFolderPath, bool evannoParam, bool clumppOutputParam)
         {
-            var fullStructureFolderPath = Path.Combine(fullSetFolderPath, STRUCTURE_FOLDER_NAME);
-            var fullStructureResultsFolderPath = Path.Combine(fullStructureFolderPath, STRUCTURE_RESULTS_FOLDER_NAME);
-
-            bool hasStructureResults = _directoryService.IsDirectoryExist(fullStructureResultsFolderPath) && !_directoryService.IsDirectoryEmpty(fullStructureResultsFolderPath);
-
-            if (!hasStructureResults)
+            var structureResultsFolder = Path.Combine(fullSetFolderPath, StructureConstants.STRUCTURE_FOLDER_NAME, StructureConstants.STRUCTURE_RESULTS_FOLDER_NAME);
+            if (!_directoryService.IsDirectoryExist(structureResultsFolder) || _directoryService.IsDirectoryEmpty(structureResultsFolder))
                 throw new FileNotFoundException("Structure results were not found.");
 
-            var fullStructureHarvesterFolderPath = Path.Combine(fullSetFolderPath, STRUCTURE_HARVESTER_FOLDER_NAME);
-            if (!_directoryService.IsDirectoryExist(fullStructureHarvesterFolderPath))
-                throw new DirectoryNotFoundException($"The directory {fullStructureHarvesterFolderPath} does not exist.");
+            var harvesterFolder = Path.Combine(fullSetFolderPath, STRUCTURE_HARVESTER_FOLDER_NAME);
+            if (!_directoryService.IsDirectoryExist(harvesterFolder))
+                throw new DirectoryNotFoundException($"The directory {harvesterFolder} does not exist.");
 
-            var fullResultsFolderPath = Path.Combine(fullStructureHarvesterFolderPath, STRUCTURE_HARVESTER_RESULTS_FOLDER_NAME);
-            _directoryService.DeleteDirectory(fullResultsFolderPath);
-            Directory.CreateDirectory(fullResultsFolderPath);
+            var executablePath = Path.Combine(PathConstants.EXTERNAL_PROGRAMS_DEFAULT_FOLDER_PATH, STRUCTURE_HARVESTER_EXECUTABLE_FILE_NAME);
+            if (!File.Exists(executablePath)) throw new FileNotFoundException("Structure Harvester executable file not found.", executablePath);
 
-            var fullStructureHarvesterExecutableFilePath = Path.Combine(EXTERNAL_PROGRAMS_FOLDER_PATH, STRUCTURE_HARVESTER_EXECUTABLE_FILE_NAME);
-            if (!File.Exists(fullStructureHarvesterExecutableFilePath)) throw new FileNotFoundException();
+            var resultsFolder = GetResultsFolderPath(fullSetFolderPath);
 
-            using var ct = CancellationTokenSource.CreateLinkedTokenSource(App.GlobalCts.Token);
-            var token = ct.Token;
-
-            IsRunning = true;
-
-            Process? process = null;
-
-            try
+            await ExecuteAsync(async token =>
             {
-                token.ThrowIfCancellationRequested(); 
+                _directoryService.DeleteDirectory(resultsFolder);
+                Directory.CreateDirectory(resultsFolder);
 
-                var arguments = $"--dir=\"{fullStructureResultsFolderPath}\"" +
-                            $" --out=\"{fullResultsFolderPath}\"" +
-                            (evannoParam ? " --evanno" : string.Empty) +
-                            (clumppOutputParam ? " --clumpp" : string.Empty);
+                var arguments = $"--dir=\"{structureResultsFolder}\" --out=\"{resultsFolder}\"" +
+                                (evannoParam ? " --evanno" : string.Empty) +
+                                (clumppOutputParam ? " --clumpp" : string.Empty);
 
-                var startInfo = new ProcessStartInfo
+                var exitCode = await ExternalProcessRunner.RunAsync(
+                    executablePath, arguments, null,
+                    line => _logger.Info(line),
+                    line => _logger.Error(line),
+                    token);
+
+                // Structure Harvester may fail (e.g. too few K values for the Evanno method) - check the expected output
+                bool evannoMissing = evannoParam && !HasEvannoResults(fullSetFolderPath);
+                bool clumppMissing = clumppOutputParam && !HasCLUMPPFiles(resultsFolder);
+
+                if (exitCode != 0 || evannoMissing || clumppMissing)
                 {
-                    FileName = fullStructureHarvesterExecutableFilePath,
-                    Arguments = arguments,
-                    UseShellExecute = false,
-                    CreateNoWindow = true,
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true
-                };
-
-                process = new Process { StartInfo = startInfo, EnableRaisingEvents = true };
-
-                process.OutputDataReceived += (_, e) =>
-                {
-                    if (e.Data is null) return;
-
-                    _logger.Info($"{e.Data}");
-                };
-
-                process.ErrorDataReceived += (_, e) =>
-                {
-                    if (e.Data is null) return;
-                    _logger.Error($"{e.Data}");
-                };
-
-                process.Start();
-                process.BeginOutputReadLine();
-                process.BeginErrorReadLine();
-
-                await process.WaitForExitAsync(token);
-
-                // Structure Harvester may fail (e.g. too few K values for the Evanno method) - check that the expected output exists
-                bool evannoMissing = evannoParam && !File.Exists(Path.Combine(fullResultsFolderPath, "evanno.txt"));
-                bool clumppMissing = clumppOutputParam && !Directory.EnumerateFiles(fullResultsFolderPath).Any(f =>
-                    f.EndsWith(".indfile", StringComparison.OrdinalIgnoreCase) ||
-                    f.EndsWith(".popfile", StringComparison.OrdinalIgnoreCase));
-
-                if (process.ExitCode != 0 || evannoMissing || clumppMissing)
-                {
-                    _logger.Error($"Structure Harvester finished with exit code {process.ExitCode}.");
+                    _logger.Error($"Structure Harvester finished with exit code {exitCode}.");
                     throw new InvalidOperationException(
-                        evannoMissing ? "Evanno results were not produced (the method requires at least 3 consecutive K values and more than one iteration per K)." :
+                        evannoMissing ? "Evanno results were not produced. The method requires at least 3 consecutive K values, more than one iteration per K and a non-zero variance of Ln P(Data) - see the Structure Harvester log for the exact reason." :
                         clumppMissing ? "CLUMPP input files were not produced." :
-                        $"Structure Harvester exited with code {process.ExitCode}.");
+                        $"Structure Harvester exited with code {exitCode}.");
                 }
-            }
-            catch (OperationCanceledException) when (process is { HasExited: false })
-            {
-                try { process.Kill(entireProcessTree: true); }
-                catch (Exception ex)
-                {
-                    _logger.Error($"Failed to kill process: {ex.Message}");
-                }
-
-                throw;
-            }
-            catch (Exception) { throw; }
-            finally
-            {
-                process?.Dispose();
-                IsRunning = false;
-            }
+            });
         }
+
+        public void DeleteResults(string fullSetFolderPath) => _directoryService.DeleteDirectory(GetResultsFolderPath(fullSetFolderPath));
 
         public int GetPopulationsCountFromResults(string fullSetFolderPath)
         {
-            var directoryPath = Path.Combine(fullSetFolderPath, STRUCTURE_HARVESTER_FOLDER_NAME, STRUCTURE_HARVESTER_RESULTS_FOLDER_NAME);
+            var directoryPath = GetResultsFolderPath(fullSetFolderPath);
+            if (!Directory.Exists(directoryPath)) return 0;
 
             string? filePath = Directory.GetFiles(directoryPath, "*.popfile").FirstOrDefault()
                      ?? Directory.GetFiles(directoryPath, "*.indfile").FirstOrDefault();
@@ -196,6 +128,7 @@ namespace GenotypeApplication.Services.Application_configuration.External_progra
                         continue;
                 }
 
+                // the file contains one block per run - the first repeated id means the next run started
                 if (seenIds.Contains(val))
                     break;
 
@@ -203,12 +136,6 @@ namespace GenotypeApplication.Services.Application_configuration.External_progra
             }
 
             return seenIds.Count;
-        }
-
-        public bool IsRunning
-        {
-            get { lock (_lock) return _isRunning; }
-            private set { lock (_lock) _isRunning = value; }
         }
     }
 }

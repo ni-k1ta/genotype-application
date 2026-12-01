@@ -177,7 +177,7 @@
             <Button Content="Save"
                     Margin="0"
                     Style="{StaticResource Rounded}"
-                    Command="{Binding SaveConfigurationPaletteAsyncCommand}"/>
+                    Command="{Binding SaveConfigurationPaletteCommand}"/>
         </StackPanel>
     </Grid>
 </Window>

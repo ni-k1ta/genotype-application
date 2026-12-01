@@ -9,14 +9,34 @@ namespace GenotypeApplication.Services.Project
 {
     public class RecentProjectsService
     {
-        private readonly string RECENT_PROJECTS_FILE_DEFAULT_PATH = PathConstants.RECENT_PROJECTS_FILE_DEFAULT_PATH;
+        private readonly string _filePath;
         private const int MAX_RECENT_PROJECTS = AppConstants.MAX_RECENT_PROJECTS;
 
         private ObservableCollection<RecentProjectModel> _recentProjects;
 
-        public RecentProjectsService()
+        public RecentProjectsService() : this(PathConstants.RECENT_PROJECTS_FILE_DEFAULT_PATH, PathConstants.LEGACY_RECENT_PROJECTS_FILE_PATH) { }
+
+        public RecentProjectsService(string filePath, string? legacyFilePath = null)
         {
+            _filePath = filePath;
+            MigrateLegacyFile(legacyFilePath);
             _recentProjects = LoadFromFile();
+        }
+
+        /// <summary>Versions 1.x stored the list next to the executable - move it to the user data folder.</summary>
+        private void MigrateLegacyFile(string? legacyFilePath)
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(legacyFilePath) || File.Exists(_filePath) || !File.Exists(legacyFilePath)) return;
+
+                Directory.CreateDirectory(Path.GetDirectoryName(_filePath)!);
+                File.Copy(legacyFilePath, _filePath);
+
+                try { File.Delete(legacyFilePath); }
+                catch (Exception) { /* read-only program folder - the copy is used from now on */ }
+            }
+            catch (Exception) { /* the list of recent projects is not essential */ }
         }
 
         public ObservableCollection<RecentProjectModel> GetRecentProjects()
@@ -26,20 +46,12 @@ namespace GenotypeApplication.Services.Project
 
         public void AddProject(ProjectConfigurationModel projectModel)
         {
-            try
-            {
-                AddOrUpdateProject(projectModel);
-            }
-            catch (Exception) { throw; }
+            AddOrUpdateProject(projectModel);
         }
 
         public void UpdateProject(ProjectConfigurationModel oldProjectModel, ProjectConfigurationModel newProjectModel)
         {
-            try
-            {
-                AddOrUpdateProject(newProjectModel, oldProjectModel);
-            }
-            catch (Exception) { throw; }
+            AddOrUpdateProject(newProjectModel, oldProjectModel);
         }
 
         private void AddOrUpdateProject(ProjectConfigurationModel projectModel, ProjectConfigurationModel? searchModel = null)
@@ -59,11 +71,7 @@ namespace GenotypeApplication.Services.Project
             while (_recentProjects.Count > MAX_RECENT_PROJECTS)
                 _recentProjects.RemoveAt(_recentProjects.Count - 1);
 
-            try
-            {
-                SaveToFile();
-            }
-            catch (Exception) { throw; }
+            SaveToFile();
         }
 
         public void RemoveProject(RecentProjectModel recentProject)
@@ -77,11 +85,7 @@ namespace GenotypeApplication.Services.Project
             {
                 if (!_recentProjects.Remove(recentProjectModel))
                     return;
-                try
-                {
-                    SaveToFile();
-                }
-                catch (Exception) { throw; }
+                SaveToFile();
             }
         }
 
@@ -89,9 +93,9 @@ namespace GenotypeApplication.Services.Project
         {
             try
             {
-                if (File.Exists(RECENT_PROJECTS_FILE_DEFAULT_PATH))
+                if (File.Exists(_filePath))
                 {
-                    var json = File.ReadAllText(RECENT_PROJECTS_FILE_DEFAULT_PATH);
+                    var json = File.ReadAllText(_filePath);
                     var projects = JsonSerializer.Deserialize<List<RecentProjectModel>>(json);
                     return new ObservableCollection<RecentProjectModel>(projects ?? new List<RecentProjectModel>());
                 }
@@ -112,7 +116,8 @@ namespace GenotypeApplication.Services.Project
                 {
                     WriteIndented = true
                 });
-                File.WriteAllText(RECENT_PROJECTS_FILE_DEFAULT_PATH, json);
+                Directory.CreateDirectory(Path.GetDirectoryName(_filePath)!);
+                File.WriteAllText(_filePath, json);
             }
             catch (Exception ex)
             {

@@ -14,7 +14,6 @@ using GenotypeApplication.View_models.External_programs_tabs;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
-using System.DirectoryServices.ActiveDirectory;
 using System.IO;
 using System.Windows.Input;
 using System.Windows.Media.Imaging;
@@ -81,8 +80,8 @@ namespace GenotypeApplication.View_models
         private bool _isPNG;
         private bool _isJPEG;
         private bool _isBMP;
-        private int _selectedKForExport;
-        private List<int> _kForExportItems = new();
+        private string _selectedKForExport = ALL_K_EXPORT_OPTION;
+        private List<string> _kForExportItems = new();
         private bool _isExporting;
 
         private int _selectedKForPreview;
@@ -138,7 +137,8 @@ namespace GenotypeApplication.View_models
             };
 
             ToggleExpandCommand = new RelayCommand(_ => IsExpanded = !IsExpanded);
-            //workflowState.NewSetCreated += ResetProgress;
+            SelectExportFolderCommand = new RelayCommand(_ => SelectExportFolder());
+            ResetExportFolderCommand = new RelayCommand(_ => ExportFolderPath = string.Empty);
         }
 
         protected override void ResetProgress()
@@ -226,11 +226,20 @@ namespace GenotypeApplication.View_models
         public string INFILE_CLUST_PERM //
         {
             get => _infile_clust_perm;
-            set { SetField(ref _infile_clust_perm, value); }
+            set { SetField(ref _infile_clust_perm, value ?? string.Empty); }
         }
 
-        private ObservableCollection<ClusterColorItem> _clusterColorItems = new();
-        private ObservableCollection<ClusterColorItem> _colorBrewerItems = new();
+        // cluster colors are stored with the configuration (colors.json); the saved state is used for runs
+        private DistructColorSettings _colorSettings = new();
+        private DistructColorSettings _savedColorSettings = new();
+        private string _savedClustPermFilePath = string.Empty;
+
+        private bool AreColorsChanged =>
+            !_colorSettings.IsSameAs(_savedColorSettings) ||
+            !string.Equals(INFILE_CLUST_PERM, _savedClustPermFilePath, StringComparison.OrdinalIgnoreCase);
+
+        private static List<ClusterColorItem> GetColors(DistructColorSettings settings, bool colorBrewer) =>
+            colorBrewer ? settings.ColorBrewerColors : settings.CustomColors;
 
         public int KFrom
         {
@@ -486,15 +495,34 @@ namespace GenotypeApplication.View_models
             get => _isBMP;
             set { SetField(ref _isBMP, value); }
         }
-        public int SelectedKForExport
+        public const string ALL_K_EXPORT_OPTION = "All K";
+
+        /// <summary>"All K" or a single K value.</summary>
+        public string SelectedKForExport
         {
             get => _selectedKForExport;
             set { SetField(ref _selectedKForExport, value); }
         }
-        public List<int> KForExportItems
+        public List<string> KForExportItems
         {
             get => _kForExportItems;
             set { SetField(ref _kForExportItems, value); }
+        }
+
+        private string _exportFolderPath = string.Empty;
+        /// <summary>Folder for exported images; empty - the "Exported" folder of the configuration results.</summary>
+        public string ExportFolderPath
+        {
+            get => _exportFolderPath;
+            set { SetField(ref _exportFolderPath, value ?? string.Empty); }
+        }
+        public ICommand SelectExportFolderCommand { get; }
+        public ICommand ResetExportFolderCommand { get; }
+
+        private void SelectExportFolder()
+        {
+            var folder = _dialogService.SelectFolder(string.IsNullOrWhiteSpace(ExportFolderPath) ? PathConstants.DEFAULT_DOCUMENTS_PATH : ExportFolderPath);
+            if (!string.IsNullOrWhiteSpace(folder)) ExportFolderPath = folder;
         }
 
         public int SelectedKForPreview
@@ -516,6 +544,7 @@ namespace GenotypeApplication.View_models
 
             ConfigurationName = string.Empty;
             SetConfigurationParameters(newConfiguration);
+            ResetColors();
 
             NUMINDS = PredefinedIndvCount;
             NUMPOPS = PredefinedPopCount;
@@ -537,15 +566,15 @@ namespace GenotypeApplication.View_models
         }
         private void RebuildKForExportItems(int kFrom, int kTo)
         {
-            List<int> items = new();
+            var items = new List<string> { ALL_K_EXPORT_OPTION };
             for (int i = kFrom; i <= kTo; i++)
-                items.Add(i);
+                items.Add(i.ToString());
 
             UIDispatcherHelper.RunOnUI(() =>
             {
                 KForExportItems = items;
                 if (!KForExportItems.Contains(SelectedKForExport))
-                    SelectedKForExport = KForExportItems.FirstOrDefault();
+                    SelectedKForExport = KForExportItems.First();
             });
         }
         private void RebuildKForPreviewItems()
@@ -607,7 +636,7 @@ namespace GenotypeApplication.View_models
                     PreviewImages.Add(item);
                 });
 
-                var clusterColorItems = _changesTracker.GetSnapshot()?.PRINT_COLOR_BREWER == true ? _colorBrewerItems : _clusterColorItems;
+                var clusterColorItems = GetColors(_colorSettings, PRINT_COLOR_BREWER);
 
                 await _distructInteractionService.GeneratePreviewsForRangeAsync(
                     fullCurrentSetFolderPath,
@@ -619,7 +648,7 @@ namespace GenotypeApplication.View_models
                     clusterColorItems,
                     GRAYSCALE,
                     progress,
-                    App.GlobalCts.Token);
+                    AppLifetime.GlobalCts.Token);
             }
             catch (OperationCanceledException) { }
             catch (Exception ex)
@@ -635,47 +664,6 @@ namespace GenotypeApplication.View_models
             }
         }
 
-        //private BitmapImage? _previewImage;
-        //public BitmapImage? PreviewImage
-        //{
-        //    get => _previewImage;
-        //    set
-        //    {
-        //        _previewImage = value;
-        //        OnPropertyChanged(nameof(PreviewImage));
-        //    }
-        //}
-
-        //private async Task GeneratePreview()
-        //{
-        //    if (CurrentSet == null || CurrentCLUMPPConfigurationModel == null) return;
-
-        //    var configurationName = _savedConfigurationName;
-        //    var clumppConfigurationName = CurrentCLUMPPConfigurationModel.ParametersName;
-
-        //    var currentSetName = CurrentSet.Name;
-        //    var fullCurrentSetFolderPath = Path.Combine(_fullProjectFolderPath, currentSetName);
-
-        //    try
-        //    {
-        //        _isPreviewing = true;
-        //        PreviewImage = null;
-        //        BitmapImage btmImage = new();
-
-        //        btmImage = await _distructInteractionService.GeneratePreviewForKAsync(fullCurrentSetFolderPath, clumppConfigurationName, configurationName, SelectedKForPreview, INFILE_CLUST_PERM, _clusterColorItems, GRAYSCALE);
-
-        //        PreviewImage = btmImage;
-        //    }
-        //    catch (OperationCanceledException) { }
-        //    catch (Exception ex)
-        //    {
-        //        _messageService.ShowError($"An error occurred while generating the preview image: {ex.Message}");
-        //    }
-        //    finally
-        //    {
-        //        _isPreviewing = false;
-        //    }
-        //}
         private bool CanGeneratePreview()
         {
             return CurrentSet != null &&
@@ -701,25 +689,22 @@ namespace GenotypeApplication.View_models
             var currentSetName = CurrentSet.Name;
             var fullCurrentSetFolderPath = Path.Combine(_fullProjectFolderPath, currentSetName);
 
-            var (format, k) = GetExportOptions();
-            if (format == DistructConstants.OutputFormat.None) return;
+            var (format, ks) = GetExportOptions();
+            if (format == DistructConstants.OutputFormat.None || ks.Count == 0) return;
 
-            var configuration = _changesTracker.GetSnapshot();
-            if (configuration == null) return;
+            var kDescription = ks.Count == 1 ? $"K={ks[0]}" : $"K={ks.First()}-{ks.Last()}";
 
             try
             {
                 _isExporting = true;
-                await _distructInteractionService.ExportResultsAsync(fullCurrentSetFolderPath, clumppConfigurationName, configurationName, format, k, configuration.ORIENTATION);
+                var outputFolder = await _distructInteractionService.ExportResultsAsync(fullCurrentSetFolderPath, clumppConfigurationName, configurationName, format, ks, ExportFolderPath);
 
-                _messageService.ShowInformation($"Results for K={k} were successfully exported in selected format(s).");
-
-                var exportedFolderPath = Path.Combine(fullCurrentSetFolderPath, DistructConstants.DISTRUCT_FOLDER_NAME, clumppConfigurationName, configurationName, DistructConstants.DISTRUCT_RESULTS_FOLDER_NAME, "Exported");
-                Process.Start("explorer.exe", $"/select,\"{exportedFolderPath}\"");
+                _messageService.ShowInformation($"Results for {kDescription} were successfully exported in selected format(s) to \"{outputFolder}\".");
+                Process.Start("explorer.exe", $"\"{outputFolder}\"");
             }
             catch (Exception ex)
             {
-                _messageService.ShowError($"An error occurred while exporting results for K={k}: {ex.Message}");
+                _messageService.ShowError($"An error occurred while exporting results for {kDescription}: {ex.Message}");
             }
             finally
             {
@@ -735,7 +720,7 @@ namespace GenotypeApplication.View_models
                    (IsPDF || IsPNG || IsJPEG || IsBMP) &&
                    !_isExporting;
         }
-        private (DistructConstants.OutputFormat format, int k) GetExportOptions()
+        private (DistructConstants.OutputFormat format, List<int> ks) GetExportOptions()
         {
             DistructConstants.OutputFormat format = DistructConstants.OutputFormat.None;
             if (IsPDF) format |= DistructConstants.OutputFormat.Pdf;
@@ -743,7 +728,11 @@ namespace GenotypeApplication.View_models
             if (IsJPEG) format |= DistructConstants.OutputFormat.Jpeg;
             if (IsBMP) format |= DistructConstants.OutputFormat.Bmp;
 
-            return (format, SelectedKForExport);
+            var ks = SelectedKForExport == ALL_K_EXPORT_OPTION
+                ? KForExportItems.Where(i => i != ALL_K_EXPORT_OPTION).Select(int.Parse).ToList()
+                : int.TryParse(SelectedKForExport, out var k) ? new List<int> { k } : new List<int>();
+
+            return (format, ks);
         }
         #endregion
 
@@ -762,28 +751,29 @@ namespace GenotypeApplication.View_models
 
         private void ConfigureColorPalette()
         {
+            // the dialogs start from the colors configured so far
+            var updated = _colorSettings.Clone();
+
             if (PRINT_COLOR_BREWER)
             {
-                ColorBrewerConfigurationVM colorBrewerConfigurationVM = new(KTo, _windowService);
+                ColorBrewerConfigurationVM colorBrewerConfigurationVM = new(KTo, _windowService, updated.ColorBrewerFamily);
 
-                bool? configurationResult = _windowService.ShowDialogWindow<ColorBrewerConfigurationWindow, ColorBrewerConfigurationVM>(colorBrewerConfigurationVM);
+                if (_windowService.ShowDialogWindow<ColorBrewerConfigurationWindow, ColorBrewerConfigurationVM>(colorBrewerConfigurationVM) != true) return;
 
-                if (configurationResult == true)
-                {
-                    _colorBrewerItems = colorBrewerConfigurationVM.Items;
-                }
+                updated.ColorBrewerFamily = colorBrewerConfigurationVM.SelectedScheme?.Family;
+                updated.ColorBrewerColors = colorBrewerConfigurationVM.Items.ToList();
             }
             else
             {
-                DistructColorsConfigurationVM distructColorsConfigurationVM = new(KTo, GRAYSCALE, _windowService);
+                DistructColorsConfigurationVM distructColorsConfigurationVM = new(KTo, GRAYSCALE, _windowService, updated.CustomColors);
 
-                bool? configurationResult = _windowService.ShowDialogWindow<DistructColorsConfigurationWindow, DistructColorsConfigurationVM>(distructColorsConfigurationVM);
+                if (_windowService.ShowDialogWindow<DistructColorsConfigurationWindow, DistructColorsConfigurationVM>(distructColorsConfigurationVM) != true) return;
 
-                if (configurationResult == true)
-                {
-                    _clusterColorItems = distructColorsConfigurationVM.Items;
-                }
+                updated.CustomColors = distructColorsConfigurationVM.Items.ToList();
             }
+
+            _colorSettings = updated;
+            CommandManager.InvalidateRequerySuggested();
         }
 
         #region ComboBox of configuration parameters
@@ -926,12 +916,6 @@ namespace GenotypeApplication.View_models
                 DistructStopped = false;
                 DistructCompleted = false;
             }
-            catch (ActiveDirectoryObjectExistsException)
-            {
-                _savedConfigurationParametersItems.Clear();
-                RebuildConfigurationParametersItems();
-                SelectedConfigurationParameters = ConfigurationParametersItems.LastOrDefault();
-            }
             catch (Exception ex)
             {
                 _messageService.ShowError($"An error occurred while loading Distruct configurations: {ex.Message}");
@@ -955,6 +939,7 @@ namespace GenotypeApplication.View_models
                 _wasSaved = true;
 
                 _changesTracker.TakeModelSnapshot(configurationModel);
+                ApplySavedColors(fullSetFolderPath, CurrentCLUMPPConfigurationModel.ParametersName, configurationModel.ParametersName);
 
                 if (kFrom == 0 || kTo == 0)
                 {
@@ -1053,7 +1038,12 @@ namespace GenotypeApplication.View_models
                 _wasSaved = true;
                 _savedConfigurationName = configuration.ParametersName;
                 _isCreatingNewConfiguration = false;
+
+                // optional files were copied into the configuration folder - show the stored paths
+                INFILE_LABEL_ATOP = configuration.INFILE_LABEL_ATOP;
+                INFILE_LABEL_BELOW = configuration.INFILE_LABEL_BELOW;
                 _changesTracker.TakeModelSnapshot(configuration);
+                ApplySavedColors(fullCurrentSetFolderPath, clumppConfigurationName, configuration.ParametersName);
             }
             catch (Exception ex)
             {
@@ -1072,24 +1062,40 @@ namespace GenotypeApplication.View_models
                    CurrentCLUMPPConfigurationModel != null &&
                    !HasErrors &&
                    !string.IsNullOrEmpty(configurationParameters.ParametersName) &&
-                   _changesTracker.HasChanges(configurationParameters);
+                   (_changesTracker.HasChanges(configurationParameters) || AreColorsChanged);
+        }
+
+        /// <summary>Loads the stored colors of the configuration as both the current and the saved state.</summary>
+        private void ApplySavedColors(string fullSetFolderPath, string clumppConfigurationName, string configurationName)
+        {
+            var configurationFolder = DistructInteractionService.GetConfigurationFolderPath(fullSetFolderPath, clumppConfigurationName, configurationName);
+            var stored = DistructInteractionService.LoadColorSettings(configurationFolder);
+
+            _savedColorSettings = stored;
+            _colorSettings = stored.Clone();
+            _savedClustPermFilePath = DistructInteractionService.GetStoredClustPermFilePath(configurationFolder, stored);
+            INFILE_CLUST_PERM = _savedClustPermFilePath;
+        }
+
+        private void ResetColors()
+        {
+            _savedColorSettings = new DistructColorSettings();
+            _colorSettings = new DistructColorSettings();
+            _savedClustPermFilePath = string.Empty;
+            INFILE_CLUST_PERM = string.Empty;
         }
         private async Task CreateNewConfigurationAsync(DistructConfigurationModel configuration, string clumppConfigurationName, string fullCurrentSetFolderPath)
         {
-            try
-            {
-                _distructInteractionService.PrepareDistructDirectory(fullCurrentSetFolderPath);
+            _distructInteractionService.PrepareDistructDirectory(fullCurrentSetFolderPath);
 
-                await _distructInteractionService.PrepareConfiguration(fullCurrentSetFolderPath, clumppConfigurationName, configuration, INFILE_CLUST_PERM);
+            await _distructInteractionService.PrepareConfiguration(fullCurrentSetFolderPath, clumppConfigurationName, configuration, INFILE_CLUST_PERM, _colorSettings);
 
-                _savedConfigurationParametersItems.Add(configuration);
-                RebuildConfigurationParametersItems();
+            _savedConfigurationParametersItems.Add(configuration);
+            RebuildConfigurationParametersItems();
 
-                SetField(ref _selectedConfigurationParameters, configuration, nameof(SelectedConfigurationParameters));
+            SetField(ref _selectedConfigurationParameters, configuration, nameof(SelectedConfigurationParameters));
 
-                _messageService.ShowInformation($"Configuration \"{configuration.ParametersName}\" was successfully created.");
-            }
-            catch (Exception) { throw; }
+            _messageService.ShowInformation($"Configuration \"{configuration.ParametersName}\" was successfully created.");
         }
         private async Task<bool> UpdateExistingConfigurationAsync(DistructConfigurationModel configuration, string clumppConfigurationName, string fullCurrentSetFolderPath)
         {
@@ -1103,30 +1109,36 @@ namespace GenotypeApplication.View_models
                 return false;
             }
 
-            try
+            if (_savedConfigurationName != configuration.ParametersName)
             {
-                if (_savedConfigurationName != configuration.ParametersName)
-                {
-                    await _distructInteractionService.RenameConfiguration(fullCurrentSetFolderPath, clumppConfigurationName, _savedConfigurationName, configuration.ParametersName);
-                }
+                bool clustPermUnchanged = string.Equals(INFILE_CLUST_PERM, _savedClustPermFilePath, StringComparison.OrdinalIgnoreCase);
 
-                if (_changesTracker.HasChanges(configuration))
-                {
-                    await _distructInteractionService.PrepareConfiguration(fullCurrentSetFolderPath, clumppConfigurationName, configuration, INFILE_CLUST_PERM);
-                }
+                await _distructInteractionService.RenameConfiguration(fullCurrentSetFolderPath, clumppConfigurationName, _savedConfigurationName, configuration.ParametersName);
 
-                var item = _savedConfigurationParametersItems.FirstOrDefault(x => x.ParametersName == _savedConfigurationName);
-                if (item != null)
+                // the stored permutation file moved together with the configuration folder
+                if (clustPermUnchanged && !string.IsNullOrEmpty(_savedClustPermFilePath))
                 {
-                    item.ParametersName = configuration.ParametersName;
-                    RebuildConfigurationParametersItems();
-                    SelectedConfigurationParameters = item;
+                    var newFolder = DistructInteractionService.GetConfigurationFolderPath(fullCurrentSetFolderPath, clumppConfigurationName, configuration.ParametersName);
+                    _savedClustPermFilePath = DistructInteractionService.GetStoredClustPermFilePath(newFolder, _savedColorSettings);
+                    INFILE_CLUST_PERM = _savedClustPermFilePath;
                 }
-
-                _messageService.ShowInformation($"Configuration \"{configuration.ParametersName}\" was successfully updated.");
-                return true;
             }
-            catch (Exception) { throw; }
+
+            if (_changesTracker.HasChanges(configuration) || AreColorsChanged)
+            {
+                await _distructInteractionService.PrepareConfiguration(fullCurrentSetFolderPath, clumppConfigurationName, configuration, INFILE_CLUST_PERM, _colorSettings);
+            }
+
+            var item = _savedConfigurationParametersItems.FirstOrDefault(x => x.ParametersName == _savedConfigurationName);
+            if (item != null)
+            {
+                item.ParametersName = configuration.ParametersName;
+                RebuildConfigurationParametersItems();
+                SelectedConfigurationParameters = item;
+            }
+
+            _messageService.ShowInformation($"Configuration \"{configuration.ParametersName}\" was successfully updated.");
+            return true;
         }
         #endregion
 
@@ -1151,7 +1163,7 @@ namespace GenotypeApplication.View_models
             var setName = currentSet.Name;
             var fullCurrentSetFolderPath = Path.Combine(_fullProjectFolderPath, setName);
 
-            var clusterColorItems = _changesTracker.GetSnapshot()?.PRINT_COLOR_BREWER == true ? _colorBrewerItems : _clusterColorItems;
+            var clusterColorItems = GetColors(_savedColorSettings, _changesTracker.GetSnapshot()?.PRINT_COLOR_BREWER == true);
 
             try
             {
@@ -1162,7 +1174,7 @@ namespace GenotypeApplication.View_models
                 DistructProgressText = $"[{setName}|{_savedConfigurationName}] In progress... 0%";
                 IsRunning = true;
 
-                await _distructInteractionService.StartExecution(configurationName, kFrom, kTo, fullCurrentSetFolderPath, clumppConfigurationName, INFILE_CLUST_PERM, clusterColorItems, GRAYSCALE, _coresCount);
+                await _distructInteractionService.StartExecution(configurationName, kFrom, kTo, fullCurrentSetFolderPath, clumppConfigurationName, _savedClustPermFilePath, clusterColorItems, _changesTracker.GetSnapshot()?.GRAYSCALE ?? GRAYSCALE, _coresCount);
                 _distructCompleted = true;
 
                 WorkflowState.MarkProcessedAndRefreshStage(currentSet, ProcessingStage);

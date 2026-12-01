@@ -56,29 +56,34 @@ namespace GenotypeApplication.View_models.External_programs_tabs
         private readonly IWindowService _windowService;
         private WeakReference<Window>? _currentWindowRef;
 
-        public DistructColorsConfigurationVM(int kMax, bool isGrayscale, IWindowService windowService)
+        /// <param name="savedColors">Previously configured colors; clusters without a saved color get the default one.</param>
+        public DistructColorsConfigurationVM(int kMax, bool isGrayscale, IWindowService windowService, IEnumerable<ClusterColorItem>? savedColors = null)
         {
             KMax = kMax;
 
+            var saved = savedColors?.ToDictionary(c => c.ClusterIndex) ?? new Dictionary<int, ClusterColorItem>();
+
             for (int i = 1; i <= kMax; i++)
             {
+                saved.TryGetValue(i, out var savedItem);
+
                 Items.Add(new ClusterColorItem
                 {
                     ClusterIndex = i,
-                    ColorName = DefaultColors[(i - 1) % DefaultColors.Length],
-                    GrayscaleValue = (double)i / (kMax + 1)
+                    ColorName = savedItem != null && AvailableColors.Contains(savedItem.ColorName) ? savedItem.ColorName : DefaultColors[(i - 1) % DefaultColors.Length],
+                    GrayscaleValue = savedItem?.GrayscaleValue ?? (double)i / (kMax + 1)
                 });
             }
 
             IsGrayscale = isGrayscale;
 
-            SaveConfigurationPaletteAsyncCommand = new AsyncRelayCommand(execute => SaveConfigurationPaletteAsync());
+            SaveConfigurationPaletteCommand = new RelayCommand(execute => SaveConfigurationPalette());
 
             _windowService = windowService;
         }
-        public ICommand SaveConfigurationPaletteAsyncCommand { get; }
+        public ICommand SaveConfigurationPaletteCommand { get; }
 
-        private async Task SaveConfigurationPaletteAsync()
+        private void SaveConfigurationPalette()
         {
             if (_currentWindowRef != null && _currentWindowRef.TryGetTarget(out var window))
             {

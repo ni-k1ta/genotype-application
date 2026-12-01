@@ -72,7 +72,6 @@ namespace GenotypeApplication.View_models
             workflowStateModel.SetModelsList.CollectionChanged += (_, _) => RebuildGraphComboBoxItems();
             RebuildGraphComboBoxItems();
 
-            //workflowStateModel.NewSetCreated += ResetProgress;
 
             _evannoParser = new();
             _chartService = new();
@@ -129,6 +128,13 @@ namespace GenotypeApplication.View_models
             get => _deltaKPlotModel;
             set { SetField(ref _deltaKPlotModel, value); }
         }
+
+        private string _optimalKText = string.Empty;
+        public string OptimalKText
+        {
+            get => _optimalKText;
+            set { SetField(ref _optimalKText, value); }
+        }
         #endregion
 
         private void RebuildGraphComboBoxItems()
@@ -138,8 +144,8 @@ namespace GenotypeApplication.View_models
             // Evanno results may exist even when Structure Harvester was run without the CLUMPP output option
             foreach (SetModel item in FilteredSetModelsList)
             {
-                var evannoFilePath = Path.Combine(_fullProjectFolderPath, item.Name, StructureHarvesterConstants.STRUCTURE_HARVESTER_FOLDER_NAME, StructureHarvesterConstants.STRUCTURE_HARVESTER_RESULTS_FOLDER_NAME, "evanno.txt");
-                if (File.Exists(evannoFilePath)) itemsToAdd.Add(item);
+                if (StructureHarvesterInteractionService.HasEvannoResults(Path.Combine(_fullProjectFolderPath, item.Name)))
+                    itemsToAdd.Add(item);
             }
 
             UIDispatcherHelper.RunOnUI(() =>
@@ -176,7 +182,7 @@ namespace GenotypeApplication.View_models
 
             try
             {
-                var (evanno, clumpp) = await _structureHarvesterInteractionService.LoadConfiguration(fullSetFolderPath);
+                var (evanno, clumpp) = _structureHarvesterInteractionService.LoadConfiguration(fullSetFolderPath);
 
                 EvannoParam = evanno;
                 CLUMPPOutputParam = clumpp;
@@ -205,16 +211,27 @@ namespace GenotypeApplication.View_models
         {
             if (CurrentSet == null) return;
 
-            var currentSet = CurrentSet;
+            var evannoParam = EvannoParam;
+            var clumppOutputParam = CLUMPPOutputParam;
+
+            SetModel? currentSet;
+            try
+            {
+                currentSet = await ConfirmRerunAsync(CurrentSet);
+            }
+            catch (Exception ex)
+            {
+                _messageService.ShowError($"Failed to prepare the set for a new run: {ex.Message}");
+                return;
+            }
+            if (currentSet == null) return;
+
             var setName = currentSet.Name;
             var fullCurrentSetFolderPath = Path.Combine(_fullProjectFolderPath, setName);
 
             try
             {
                 _structureHarvesterInteractionService.PrepareStructureHarvesterDirectory(fullCurrentSetFolderPath);
-
-                var evannoParam = EvannoParam;
-                var clumppOutputParam = CLUMPPOutputParam;
 
                 StructureHarvesterIsIndeterminate = true;
                 StructureHarvesterProgressText = $"[{setName}] In progress...";
@@ -283,10 +300,15 @@ namespace GenotypeApplication.View_models
                 FirstDiffLKPlotModel = LnPrimeK;
                 SecondDiffLKPlotModel = LnDoublePrimeK;
                 DeltaKPlotModel = DeltaK;
+
+                var optimalK = ChartsBuilderService.GetOptimalK(data);
+                OptimalKText = optimalK != null
+                    ? $"[{selectedSetName}] Optimal K (maximum ΔK): {optimalK}"
+                    : $"[{selectedSetName}] ΔK could not be computed (at least 3 consecutive K values are required).";
             }
             catch (Exception ex)
             {
-                _logger.Error($"Error loading charts for set {GraphSelectedSetModel?.Name}: {ex.Message}");
+                _messageService.ShowError($"Error loading charts for set {GraphSelectedSetModel?.Name}: {ex.Message}");
             }
         }
         private bool CanLoadCharts()

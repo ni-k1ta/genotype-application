@@ -6,6 +6,7 @@ using GenotypeApplication.Services;
 using GenotypeApplication.Services.MVVM;
 using GenotypeApplication.Services.Project;
 using GenotypeApplication.View_models;
+using GenotypeApplication.MVVM.Infrastructure;
 using System.IO;
 using System.Windows;
 using Application = System.Windows.Application;
@@ -75,16 +76,9 @@ namespace GenotypeApplication
             projectParametersViewModel.SetCurrentWindow(windowService.ShowWindow<ProjectConfigurationWindow, ProjectConfigurationVM>(projectParametersViewModel));
         }
 
-        public static CancellationTokenSource GlobalCts { get; private set; } = new();
-
-        public static void ResetGlobalCts()
-        {
-            GlobalCts = new CancellationTokenSource();
-        }
         protected override void OnExit(ExitEventArgs e)
         {
-            GlobalCts.Cancel();
-            GlobalCts.Dispose();
+            AppLifetime.CancelAll();
             base.OnExit(e);
         }
     }

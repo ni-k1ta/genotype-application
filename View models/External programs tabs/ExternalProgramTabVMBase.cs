@@ -8,7 +8,6 @@ using GenotypeApplication.Services.Application_configuration.Logger;
 using GenotypeApplication.Services.Set;
 using System.ComponentModel;
 using System.IO;
-using System.Printing;
 using System.Windows.Data;
 
 namespace GenotypeApplication.View_models.External_programs_tabs
@@ -188,6 +187,49 @@ namespace GenotypeApplication.View_models.External_programs_tabs
         }
 
         protected abstract Task LoadSelectedCLUMPPConfigurationAsync(CLUMPPConfigurationModel? configuration);
+
+        /// <summary>
+        /// Called before a stage is run again on a set whose later stages already have results.
+        /// The user can run the new cycle in a copy of the set (the existing results stay untouched),
+        /// overwrite (results of the later stages are removed) or cancel.
+        /// Returns the set the stage should run on, or null when cancelled.
+        /// </summary>
+        protected async Task<SetModel?> ConfirmRerunAsync(SetModel set)
+        {
+            if (!set.HasLaterStagesProcessed(ProcessingStage)) return set;
+
+            var answer = _messageService.ShowExpandedQuetion(
+                $"Set \"{set.Name}\" already has results of the following stages, which would no longer correspond to the new run.\n\n" +
+                "Yes - create a copy of the set and run in it (the current results stay untouched).\n" +
+                "No - overwrite: the results of the following stages will be removed.\n" +
+                "Cancel - do nothing.");
+
+            if (answer == null) return null;
+
+            if (answer == false)
+            {
+                await _setConfigurationService.ResetLaterStagesAsync(_fullProjectFolderPath, set, ProcessingStage);
+                WorkflowState.RefreshSet(set);
+                return set;
+            }
+
+            // results of the previous stages are needed to run this stage in the copy
+            SetProcessingStage? copyResultsUpTo = ProcessingStage switch
+            {
+                SetProcessingStage.StructureHarvester => SetProcessingStage.Structure,
+                SetProcessingStage.CLUMPP => SetProcessingStage.StructureHarvester,
+                _ => null
+            };
+
+            var newName = _setConfigurationService.GetUniqueSetName(_fullProjectFolderPath, set.Name);
+            var copy = await _setConfigurationService.DuplicateSetAsync(_fullProjectFolderPath, set, newName, copyResultsUpTo);
+
+            WorkflowState.AddSet(copy);
+            WorkflowState.CurrentSet = copy;
+
+            _messageService.ShowInformation($"Set \"{newName}\" was created as a copy of \"{set.Name}\". The run continues in the new set.");
+            return copy;
+        }
         protected virtual bool IsValidCLUMPPConfiguration(CLUMPPConfigurationModel configuration)
         {
             var configName = configuration.ParametersName;

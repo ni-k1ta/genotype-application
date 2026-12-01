@@ -34,20 +34,20 @@ namespace GenotypeApplication.View_models.External_programs_tabs
 
         public ObservableCollection<ClusterColorItem> Items { get; } = new();
 
-        public ICommand SaveColorBrewerConfigurationAsyncCommand { get; }
+        public ICommand SaveColorBrewerConfigurationCommand { get; }
 
-        public ColorBrewerConfigurationVM(int kMax, IWindowService windowService)
+        /// <param name="savedFamily">Previously selected scheme family (e.g. "Set1").</param>
+        public ColorBrewerConfigurationVM(int kMax, IWindowService windowService, string? savedFamily = null)
         {
             KMax = kMax;
             AvailableSchemes = ColorBrewerData.GetAvailableSchemes(kMax);
 
-            if (AvailableSchemes.Count != 0)
-                _selectedScheme = AvailableSchemes.First();
+            _selectedScheme = AvailableSchemes.FirstOrDefault(s => s.Family == savedFamily) ?? AvailableSchemes.FirstOrDefault();
 
             RebuildItems();
 
             _windowService = windowService;
-            SaveColorBrewerConfigurationAsyncCommand = new AsyncRelayCommand(execute => SaveColorBrewerConfigurationAsync());
+            SaveColorBrewerConfigurationCommand = new RelayCommand(execute => SaveColorBrewerConfiguration());
         }
 
         private readonly IWindowService _windowService;
@@ -69,7 +69,7 @@ namespace GenotypeApplication.View_models.External_programs_tabs
             }
         }
 
-        private async Task SaveColorBrewerConfigurationAsync()
+        private void SaveColorBrewerConfiguration()
         {
             if (_currentWindowRef != null && _currentWindowRef.TryGetTarget(out var window))
             {

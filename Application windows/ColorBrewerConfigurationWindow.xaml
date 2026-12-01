@@ -153,7 +153,7 @@
             <Button Content="Save"
                     Margin="0"
                     Style="{StaticResource Rounded}"
-                    Command="{Binding SaveColorBrewerConfigurationAsyncCommand}" />
+                    Command="{Binding SaveColorBrewerConfigurationCommand}" />
         </StackPanel>
     </Grid>
 </Window>

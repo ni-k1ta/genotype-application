@@ -27,46 +27,42 @@ namespace GenotypeApplication.Services.Parsers
             if (!_directoryService.IsDirectoryExist(fullStructureHarvesterResultsFolderPath))
                 throw new DirectoryNotFoundException($"Structure Harvester results folder not found: {fullStructureHarvesterResultsFolderPath}");
 
-            try
+            var fullEvannoFilePath = Path.Combine(fullStructureHarvesterResultsFolderPath, "evanno.txt");
+
+            if (!File.Exists(fullEvannoFilePath))
+                throw new FileNotFoundException("Evanno file not found.", fullSetFolderPath);
+
+            var rows = new List<EvannoParametersModel>();
+
+            var lines = _fileService.ReadFile(fullEvannoFilePath)
+                .Where(line => !line.TrimStart().StartsWith("#"))
+                .ToList();
+
+            foreach (var line in lines)
             {
-                var fullEvannoFilePath = Path.Combine(fullStructureHarvesterResultsFolderPath, "evanno.txt");
+                var parts = line.Split('\t');
 
-                if (!File.Exists(fullEvannoFilePath))
-                    throw new FileNotFoundException("Evanno file not found.", fullSetFolderPath);
+                if (parts.Length < 7)
+                    continue;
 
-                var rows = new List<EvannoParametersModel>();
+                if (parts[0].Trim().Equals("K", StringComparison.OrdinalIgnoreCase))
+                    continue;
 
-                var lines = _fileService.ReadFile(fullEvannoFilePath)
-                    .Where(line => !line.TrimStart().StartsWith("#"))
-                    .ToList();
+                if (!int.TryParse(parts[0].Trim(), out int k))
+                    continue;
 
-                foreach (var line in lines)
+                rows.Add(new EvannoParametersModel
                 {
-                    var parts = line.Split('\t');
-
-                    if (parts.Length < 7)
-                        continue;
-
-                    if (parts[0].Trim().Equals("K", StringComparison.OrdinalIgnoreCase))
-                        continue;
-
-                    if (!int.TryParse(parts[0].Trim(), out int k))
-                        continue;
-
-                    rows.Add(new EvannoParametersModel
-                    {
-                        K = k,
-                        MeanLnPK = ParseDouble(parts[2]),
-                        StdevLnPK = ParseDouble(parts[3]),
-                        LnPrimeK = ParseNullableDouble(parts[4]),
-                        LnDoublePrimeK = ParseNullableDouble(parts[5]),
-                        DeltaK = ParseNullableDouble(parts[6])
-                    });
-                }
-
-                return rows;
+                    K = k,
+                    MeanLnPK = ParseDouble(parts[2]),
+                    StdevLnPK = ParseDouble(parts[3]),
+                    LnPrimeK = ParseNullableDouble(parts[4]),
+                    LnDoublePrimeK = ParseNullableDouble(parts[5]),
+                    DeltaK = ParseNullableDouble(parts[6])
+                });
             }
-            catch (Exception) { throw; }
+
+            return rows;
         }
 
         private static double ParseDouble(string value)

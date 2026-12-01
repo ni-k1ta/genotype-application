@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Text;
 using System.Windows;
+using GenotypeApplication.MVVM.Infrastructure;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Documents;
@@ -27,7 +28,7 @@ namespace GenotypeApplication
 
         protected override void OnClosing(CancelEventArgs e)
         {
-            App.GlobalCts.Cancel();
+            AppLifetime.CancelAll();
             base.OnClosing(e);
         }
 

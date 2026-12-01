@@ -1,5 +1,6 @@
 ﻿using GenotypeApplication.Models.Structure_Harvester;
 using OxyPlot;
+using OxyPlot.Annotations;
 using OxyPlot.Axes;
 using OxyPlot.Series;
 
@@ -9,6 +10,7 @@ namespace GenotypeApplication.Services.MVVM
     {
         private static readonly OxyColor MarkerColor = OxyColors.SteelBlue;
         private static readonly OxyColor ErrorBarColor = OxyColors.Black;
+        private static readonly OxyColor OptimalColor = OxyColor.FromRgb(200, 30, 45);
 
         public (PlotModel MeanLnPK, PlotModel LnPrimeK, PlotModel LnDoublePrimeK, PlotModel DeltaK) BuildCharts(List<EvannoParametersModel> data)
         {
@@ -44,7 +46,6 @@ namespace GenotypeApplication.Services.MVVM
             }
 
             model.Series.Add(errorSeries);
-            //ConfigureKAxis(model, data);
 
             return model;
         }
@@ -67,7 +68,6 @@ namespace GenotypeApplication.Services.MVVM
             }
 
             model.Series.Add(series);
-            //ConfigureKAxis(model, data);
 
             return model;
         }
@@ -90,7 +90,6 @@ namespace GenotypeApplication.Services.MVVM
             }
 
             model.Series.Add(series);
-            //ConfigureKAxis(model, data);
 
             return model;
         }
@@ -115,10 +114,36 @@ namespace GenotypeApplication.Services.MVVM
             }
 
             model.Series.Add(series);
-            //ConfigureKAxis(model, data);
+
+            // the K with the maximum ΔK is the most likely number of clusters (Evanno et al., 2005)
+            var optimal = data.Where(r => r.DeltaK is not null).MaxBy(r => r.DeltaK!.Value);
+            if (optimal != null)
+            {
+                model.Annotations.Add(new PointAnnotation
+                {
+                    X = optimal.K,
+                    Y = optimal.DeltaK!.Value,
+                    Shape = MarkerType.Circle,
+                    Size = 6,
+                    Fill = OptimalColor,
+                    Stroke = OxyColors.White,
+                    StrokeThickness = 1,
+                    Text = $"Optimal K = {optimal.K}",
+                    TextColor = OptimalColor,
+                    FontWeight = FontWeights.Bold,
+                    TextVerticalAlignment = VerticalAlignment.Bottom
+                });
+
+                // leave room for the label above the maximum
+                model.Axes[1].MaximumPadding = 0.2;
+            }
 
             return model;
         }
+
+        /// <summary>The K with the maximum ΔK, or null when ΔK is not available.</summary>
+        public static int? GetOptimalK(IEnumerable<EvannoParametersModel> data) =>
+            data.Where(r => r.DeltaK is not null).MaxBy(r => r.DeltaK!.Value)?.K;
 
         private static PlotModel CreateBasePlotModel(string xTitle, string yTitle)
         {

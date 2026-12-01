@@ -169,6 +169,7 @@ namespace GenotypeApplication.View_models
             SaveChangesAsyncCommand = new AsyncRelayCommand(execute => SaveChangesAsync(), canExecute => CanSaveChanges());
             StartStructureAsyncCommand = new AsyncRelayCommand(execute => StartStructureAsync(), canExecute => CanStartStructure());
             StopStructureCommand = new RelayCommand(execute => StopStructure(), canExecute => CanStopStructure());
+            DuplicateSetCommand = new AsyncRelayCommand(execute => DuplicateSetAsync(), canExecute => CanDuplicateSet());
 
             _structureInteractionService = new StructureInteractionService(directoryService, fileService, _logger);
             _structureInteractionService.ProgressChanged += value =>
@@ -183,7 +184,6 @@ namespace GenotypeApplication.View_models
                 });
             };
 
-            //workflowStateModel.NewSetCreated += ResetProgress;
 
             _windowService = windowService;
         }
@@ -632,6 +632,48 @@ namespace GenotypeApplication.View_models
             get => _iterations;
             set { SetField(ref _iterations, value); }
         }
+
+        private string _setNote = string.Empty;
+        /// <summary>User note of the set (shown in the tooltip of the set in all tabs).</summary>
+        public string SetNote
+        {
+            get => _setNote;
+            set { SetField(ref _setNote, value ?? string.Empty); }
+        }
+        #endregion
+
+        #region Set duplication
+        public AsyncRelayCommand DuplicateSetCommand { get; }
+
+        /// <summary>Creates a new set with the same parameters and data file, without results (a new processing cycle).</summary>
+        private async Task DuplicateSetAsync()
+        {
+            if (CurrentSet == null) return;
+
+            if (CanSaveChanges() && !_messageService.ShowQuetion("The set has unsaved changes. The copy will be created from the saved parameters. Continue?"))
+                return;
+
+            try
+            {
+                var source = CurrentSet;
+                var newName = _setConfigurationService.GetUniqueSetName(_fullProjectFolderPath, source.Name);
+                var copy = await _setConfigurationService.DuplicateSetAsync(_fullProjectFolderPath, source, newName);
+
+                WorkflowState.AddSet(copy);
+                WorkflowState.CurrentSet = copy;
+
+                _messageService.ShowInformation($"Set \"{newName}\" was created as a copy of \"{source.Name}\" (parameters and data file, without results). You can rename it and change its parameters.");
+            }
+            catch (Exception ex)
+            {
+                _messageService.ShowError($"Failed to duplicate the set: {ex.Message}");
+            }
+        }
+        private bool CanDuplicateSet() =>
+            CurrentSet != null &&
+            _wasSaved &&
+            !_structureInteractionService.IsRunning &&
+            (WorkflowState.CanChangeActiveSet?.Invoke() ?? true);
         #endregion
 
         #region Commands properties
@@ -669,6 +711,7 @@ namespace GenotypeApplication.View_models
 
                         _isCreatingNewSet = true;
                         SetName = string.Empty;
+                        SetNote = string.Empty;
                         _wasSaved = false;
 
                         _currentSet = null;
@@ -731,6 +774,7 @@ namespace GenotypeApplication.View_models
                 SetExtraParameters(structureExtraParametersModel);
 
                 SetName = setName;
+                SetNote = set.Note;
                 _dataFileFormatChangesTracker.TakeModelSnapshot(dataFileFormatModel);
                 _mainParametersChangesTracker.TakeModelSnapshot(strctureMainParametersModel);
                 _extraParametersChangesTracker.TakeModelSnapshot(structureExtraParametersModel);
@@ -758,15 +802,36 @@ namespace GenotypeApplication.View_models
                 KTo = kEnd;
                 Iterations = iterations;
 
+                var state = _structureInteractionService.GetResultsState(fullSetFolderPath, kStart, kEnd, iterations);
+                StructureStopped = false;
+                _structureCompleted = state.IsComplete;
+
                 UIDispatcherHelper.RunOnUI(() =>
                 {
-                    StructureProgress = 100;
-                    StructureProgressText = $"[{_setName}] Completed";
+                    if (state.IsComplete)
+                    {
+                        StructureProgress = 100;
+                        StructureProgressText = $"[{_setName}] Completed";
+                    }
+                    else
+                    {
+                        StructureProgress = state.TotalUnits == 0 ? 0 : 100.0 * state.CompletedUnits / state.TotalUnits;
+                        StructureProgressText = state.CompletedUnits > 0
+                            ? $"[{_setName}] Interrupted: {state.CompletedUnits} of {state.TotalUnits} runs completed (press Start to continue)"
+                            : $"[{_setName}] Not started";
+                    }
                 });
-                StructureStopped = false;
-                _structureCompleted = true;
 
-                WorkflowState.SetPredefinedStructureParameters(iterations, kStart, kEnd, dataFileFormatModel.NumInds);
+                if (state.IsComplete)
+                    WorkflowState.SetPredefinedStructureParameters(iterations, kStart, kEnd, dataFileFormatModel.NumInds);
+
+                // e.g. the application was closed during a run, or the results were removed manually
+                if (set.IsStructureProcessed != state.IsComplete)
+                {
+                    if (state.IsComplete) WorkflowState.MarkProcessedAndRefreshStage(set, ProcessingStage);
+                    else WorkflowState.MarkUnprocessedAndRefreshStage(set, ProcessingStage);
+                    await _setConfigurationService.SaveConfigFileAsync(fullSetFolderPath, set);
+                }
             }
             catch (DirectoryNotFoundException dnfe)
             {
@@ -858,6 +923,15 @@ namespace GenotypeApplication.View_models
                 _dataFileFormatChangesTracker.TakeModelSnapshot(dataFileFormatModel);
                 _savedDataFileFullPath = dataFileFullPath;
                 _isCreatingNewSet = false;
+
+                if (CurrentSet != null)
+                {
+                    CurrentSet.Note = SetNote;
+                    if (string.IsNullOrWhiteSpace(CurrentSet.Summary) || !CurrentSet.IsStructureProcessed)
+                        CurrentSet.Summary = BuildSetSummary(KFrom, KTo, Iterations);
+                    await _setConfigurationService.SaveConfigFileAsync(Path.Combine(_fullProjectFolderPath, CurrentSet.Name), CurrentSet);
+                    OnPropertyChanged(nameof(SetNote));
+                }
             }
             catch (Exception ex)
             {
@@ -881,6 +955,7 @@ namespace GenotypeApplication.View_models
                    _extraParametersChangesTracker.HasChanges(extraParameters) ||
                    _dataFileFormatChangesTracker.HasChanges(DataFileFormatModel) ||
                    CurrentSet?.Name != SetName ||
+                   (CurrentSet != null && CurrentSet.Note != SetNote) ||
                    _isNewDataFile) &&
 
                    !_structureInteractionService.IsRunning &&
@@ -889,117 +964,114 @@ namespace GenotypeApplication.View_models
 
         private async Task CreateNewSetAsync(string newSetName, string fullNewSetFolderPath, string dataFileFullPath, DataFileFormatModel dataFileFormatModel, StructureMainParametersModel newMainParameters, StructureExtraParametersModel newExtraParameters)
         {
-            try
-            {
-                _setConfigurationService.Create(fullNewSetFolderPath);
+            _setConfigurationService.Create(fullNewSetFolderPath);
 
-                var newSet = WorkflowState.CreateNewSet(newSetName);
+            var newSet = WorkflowState.CreateNewSet(newSetName);
 
-                await _setConfigurationService.SaveConfigFileAsync(fullNewSetFolderPath, newSet);
+            await _setConfigurationService.SaveConfigFileAsync(fullNewSetFolderPath, newSet);
 
-                _structureInteractionService.PrepareStructureDirectory(fullNewSetFolderPath);
+            _structureInteractionService.PrepareStructureDirectory(fullNewSetFolderPath);
 
-                _structureInteractionService.PrepareInputDataFile(fullNewSetFolderPath, dataFileFullPath);
+            _structureInteractionService.PrepareInputDataFile(fullNewSetFolderPath, dataFileFullPath);
 
-                await _structureInteractionService.PrepareParameterFiles(fullNewSetFolderPath, dataFileFormatModel, newMainParameters, newExtraParameters);
+            await _structureInteractionService.PrepareParameterFiles(fullNewSetFolderPath, dataFileFormatModel, newMainParameters, newExtraParameters);
 
-                CurrentSet = null;
+            CurrentSet = null;
 
-                SetField(ref _selectedComboBoxSet, newSet, nameof(SelectedComboBoxSet));
-                WorkflowState.CurrentSet = newSet;
+            SetField(ref _selectedComboBoxSet, newSet, nameof(SelectedComboBoxSet));
+            WorkflowState.CurrentSet = newSet;
 
-                //WorkflowState.NotifyNewSetCreated();
 
-                _messageService.ShowInformation($"Set \"{newSetName}\" was successfully created.");
-            }
-            catch (Exception) { throw; }
+            _messageService.ShowInformation($"Set \"{newSetName}\" was successfully created.");
         }
         private async Task<bool> UpdateExistingSetAsync(string newSetName, string fullNewSetFolderPath, string dataFileFullPath, DataFileFormatModel dataFileFormatModel, StructureMainParametersModel newMainParameters, StructureExtraParametersModel newExtraParameters)
         {
-            try
+            if (CurrentSet == null) return false;
+
+            string fullSavedSetFolderPath = Path.Combine(_fullProjectFolderPath, CurrentSet.Name);
+
+            if (!_setConfigurationService.IsSetExist(fullSavedSetFolderPath))
             {
-                if (CurrentSet == null) return false;
+                _messageService.ShowError($"Set with name \"{CurrentSet.Name}\" was not found. Unable to save changes.");
+                return false;
+            }
 
-                string fullSavedSetFolderPath = Path.Combine(_fullProjectFolderPath, CurrentSet.Name);
-
-                if (!_setConfigurationService.IsSetExist(fullSavedSetFolderPath))
+            if (CurrentSet.Name != newSetName)
+            {
+                var parts = dataFileFullPath.Split(Path.DirectorySeparatorChar);
+                for (int i = 0; i < parts.Length; i++)
                 {
-                    _messageService.ShowError($"Set with name \"{CurrentSet.Name}\" was not found. Unable to save changes.");
-                    return false;
-                }
-
-                if (CurrentSet.Name != newSetName)
-                {
-                    var parts = dataFileFullPath.Split(Path.DirectorySeparatorChar);
-                    for (int i = 0; i < parts.Length; i++)
+                    if (parts[i] == CurrentSet.Name)
                     {
-                        if (parts[i] == CurrentSet.Name)
-                        {
-                            parts[i] = newSetName;
-                            break;
-                        }
+                        parts[i] = newSetName;
+                        break;
                     }
-                    dataFileFullPath = Path.Combine(parts);
-                    DataFileFullPath = dataFileFullPath;
-                    _savedDataFileFullPath = dataFileFullPath;
-
-                    CurrentSet.Name = newSetName;
-
-                    _setConfigurationService.Rename(fullSavedSetFolderPath, fullNewSetFolderPath);
-
-                    await _setConfigurationService.UpdateConfigFileAsync(fullSavedSetFolderPath, fullNewSetFolderPath, CurrentSet);
-
-                    WorkflowState._projectExplorer.SetName = newSetName;
                 }
+                dataFileFullPath = Path.Combine(parts);
+                DataFileFullPath = dataFileFullPath;
+                _savedDataFileFullPath = dataFileFullPath;
 
-                bool isParametersChanged = _mainParametersChangesTracker.HasChanges(newMainParameters) ||
-                                           _extraParametersChangesTracker.HasChanges(newExtraParameters) ||
-                                           _isNewDataFile ||
-                                           _dataFileFormatChangesTracker.HasChanges(dataFileFormatModel);
+                CurrentSet.Name = newSetName;
 
-                if (isParametersChanged)
+                _setConfigurationService.Rename(fullSavedSetFolderPath, fullNewSetFolderPath);
+
+                await _setConfigurationService.UpdateConfigFileAsync(fullSavedSetFolderPath, fullNewSetFolderPath, CurrentSet);
+
+                WorkflowState._projectExplorer.SetName = newSetName;
+            }
+
+            bool isParametersChanged = _mainParametersChangesTracker.HasChanges(newMainParameters) ||
+                                       _extraParametersChangesTracker.HasChanges(newExtraParameters) ||
+                                       _isNewDataFile ||
+                                       _dataFileFormatChangesTracker.HasChanges(dataFileFormatModel);
+
+            if (isParametersChanged)
+            {
+                bool isProccessedByNextPrograms = CurrentSet.IsStructureHarvesterProcessed || CurrentSet.IsCLUMPPProcessed || CurrentSet.IsDistructProcessed;
+
+                if (isProccessedByNextPrograms)
                 {
-                    bool isProccessedByNextPrograms = CurrentSet.IsStructureHarvesterProcessed || CurrentSet.IsCLUMPPProcessed || CurrentSet.IsDistructProcessed;
+                    var willCreateNewSet = _messageService.ShowQuetion("Changing the parameters will reset the processing progress made in later stages. Do you want to create a new set with the current settings?");
 
-                    if (isProccessedByNextPrograms)
+                    if (willCreateNewSet)
                     {
-                        var willCreateNewSet = _messageService.ShowQuetion("Changing the parameters will reset the processing progress made in later stages. Do you want to create a new set with the current settings?");
-
-                        if (willCreateNewSet)
-                        {
-                            SelectedComboBoxSet = _createNewSetPlaceholder;
-                        }
-                        else
-                        {
-                            var savedMainParameters = _mainParametersChangesTracker.GetSnapshot();
-                            var savedExtraParameters = _extraParametersChangesTracker.GetSnapshot();
-                            var savedDataFileFormatModel = _dataFileFormatChangesTracker.GetSnapshot();
-
-                            if (savedMainParameters is null || savedExtraParameters is null || savedDataFileFormatModel is null) throw new InvalidOperationException("The saved data of the current parameter set is missing on UpdateExistingSetAsync() step.");
-
-                            SetMainParameters(savedMainParameters);
-                            SetExtraParameters(savedExtraParameters);
-
-                            _isNewDataFile = false;
-                            DataFileFullPath = _savedDataFileFullPath;
-                            DataFileFormatModel = savedDataFileFormatModel;
-                            _wasSaved = true;
-                            _isCreatingNewSet = false;
-                        }
-
-                        return false;
+                        SelectedComboBoxSet = _createNewSetPlaceholder;
                     }
                     else
                     {
-                        _structureInteractionService.PrepareInputDataFile(fullNewSetFolderPath, dataFileFullPath, _savedDataFileFullPath);
+                        var savedMainParameters = _mainParametersChangesTracker.GetSnapshot();
+                        var savedExtraParameters = _extraParametersChangesTracker.GetSnapshot();
+                        var savedDataFileFormatModel = _dataFileFormatChangesTracker.GetSnapshot();
 
-                        await _structureInteractionService.PrepareParameterFiles(fullNewSetFolderPath, dataFileFormatModel, newMainParameters, newExtraParameters);
+                        if (savedMainParameters is null || savedExtraParameters is null || savedDataFileFormatModel is null) throw new InvalidOperationException("The saved data of the current parameter set is missing on UpdateExistingSetAsync() step.");
+
+                        SetMainParameters(savedMainParameters);
+                        SetExtraParameters(savedExtraParameters);
+
+                        _isNewDataFile = false;
+                        DataFileFullPath = _savedDataFileFullPath;
+                        DataFileFormatModel = savedDataFileFormatModel;
+                        _wasSaved = true;
+                        _isCreatingNewSet = false;
                     }
+
+                    return false;
                 }
-                _messageService.ShowInformation($"Set \"{newSetName}\" was successfully updated.");
-                return true;
+                else
+                {
+                    _structureInteractionService.PrepareInputDataFile(fullNewSetFolderPath, dataFileFullPath, _savedDataFileFullPath);
+
+                    await _structureInteractionService.PrepareParameterFiles(fullNewSetFolderPath, dataFileFormatModel, newMainParameters, newExtraParameters);
+
+                    // results computed with the previous parameters must not be mixed with new ones
+                    _structureInteractionService.DeleteResults(fullNewSetFolderPath);
+                    if (CurrentSet.IsStructureProcessed)
+                        WorkflowState.MarkUnprocessedAndRefreshStage(CurrentSet, ProcessingStage);
+                    ResetProgress();
+                }
             }
-            catch (Exception) { throw; }
+            _messageService.ShowInformation($"Set \"{newSetName}\" was successfully updated.");
+            return true;
         }
 
         private async Task StartStructureAsync()
@@ -1010,15 +1082,33 @@ namespace GenotypeApplication.View_models
             int kTo = KTo;
             int iterations = Iterations;
 
-            var currentSet = CurrentSet;
+            var dataFileFormatModel = _dataFileFormatChangesTracker.GetSnapshot();
+            if (dataFileFormatModel is null) return;
+
+            SetModel? currentSet;
+            bool resume;
+            try
+            {
+                // a new run on a set with results of later stages: copy of the set / overwrite / cancel
+                currentSet = await ConfirmRerunAsync(CurrentSet);
+                if (currentSet == null) return;
+
+                var state = _structureInteractionService.GetResultsState(Path.Combine(_fullProjectFolderPath, currentSet.Name), kFrom, kTo, iterations);
+                bool? decision = AskHowToUseExistingResults(state);
+                if (decision == null) return;
+                resume = decision.Value;
+            }
+            catch (Exception ex)
+            {
+                _messageService.ShowError($"Failed to prepare the set for a new run: {ex.Message}");
+                return;
+            }
+
             var setName = currentSet.Name;
             var fullCurrentSetFolderPath = Path.Combine(_fullProjectFolderPath, setName);
 
             try
             {
-                var dataFileFormatModel = _dataFileFormatChangesTracker.GetSnapshot();
-                if (dataFileFormatModel is null) return;
-
                 _structureCompleted = false;
                 StructureStopped = false;
 
@@ -1028,42 +1118,92 @@ namespace GenotypeApplication.View_models
                 IsRunning = true;
                 WorkflowState.SetPredefinedStructureParameters(iterations, kFrom, kTo, dataFileFormatModel.NumInds);
 
-                await _structureInteractionService.StartExecution(kFrom, kTo, iterations, fullCurrentSetFolderPath, _coresCount);
+                // until all runs are complete the results can't be used by the following stages
+                if (currentSet.IsStructureProcessed)
+                    WorkflowState.MarkUnprocessedAndRefreshStage(currentSet, ProcessingStage);
+
+                currentSet.LastRunAt = DateTime.Now;
+                currentSet.Summary = BuildSetSummary(kFrom, kTo, iterations);
+                await _setConfigurationService.SaveConfigFileAsync(fullCurrentSetFolderPath, currentSet);
+
+                await _structureInteractionService.StartExecution(kFrom, kTo, iterations, fullCurrentSetFolderPath, _coresCount, resume);
 
                 _structureCompleted = true;
                 WorkflowState.MarkProcessedAndRefreshStage(currentSet, ProcessingStage);
-                await _setConfigurationService.SaveConfigFileAsync(fullCurrentSetFolderPath, currentSet);
 
                 StructureProgress = 100;
                 StructureProgressText = $"[{setName}] Completed";
             }
             catch (OperationCanceledException)
             {
-                StructureProgressText = $"[{setName}] Stopped at {StructureProgress:F0}%";
+                StructureProgressText = $"[{setName}] {DescribeInterruptedRun("Stopped", fullCurrentSetFolderPath, kFrom, kTo, iterations)}";
             }
             catch (Exception ex)
             {
                 StructureStopped = true;
-                _messageService.ShowError($"An error occurred while running Structure for set {setName}. {ex.Message}. See logs for details.");
-                StructureProgressText = $"[{setName}] Stopped by error at {StructureProgress:F0}%";
+                _messageService.ShowError($"An error occurred while running Structure for set {setName}. {ex.Message} See logs for details.");
+                StructureProgressText = $"[{setName}] {DescribeInterruptedRun("Stopped by error", fullCurrentSetFolderPath, kFrom, kTo, iterations)}";
             }
             finally
             {
                 StopStructureCommand.NotifyCanExecuteChanged();
                 IsRunning = false;
-                if (StructureStopped)
-                {
-                    _structureInteractionService.DeleteResults(fullCurrentSetFolderPath);
 
-                    // results were removed, so the set must not stay marked as processed by Structure
-                    if (currentSet.IsStructureProcessed)
-                    {
-                        WorkflowState.MarkUnprocessedAndRefreshStage(currentSet, ProcessingStage);
-                        try { await _setConfigurationService.SaveConfigFileAsync(fullCurrentSetFolderPath, currentSet); }
-                        catch (Exception ex) { _logger.Error($"Failed to save set configuration: {ex.Message}"); }
-                    }
-                }
+                try { await _setConfigurationService.SaveConfigFileAsync(fullCurrentSetFolderPath, currentSet); }
+                catch (Exception ex) { _logger.Error($"Failed to save set configuration: {ex.Message}"); }
             }
+        }
+
+        /// <summary>
+        /// Decides what to do with the results already present for the range:
+        /// true - continue (compute only the missing runs), false - start over, null - cancel.
+        /// </summary>
+        private bool? AskHowToUseExistingResults(StructureInteractionService.ResultsState state)
+        {
+            if (state.IsPartial)
+            {
+                return _messageService.ShowExpandedQuetion(
+                    $"{state.CompletedUnits} of {state.TotalUnits} runs of this K range are already complete (from an interrupted run).\n\n" +
+                    "Yes - continue: compute only the missing runs.\n" +
+                    "No - start over: all runs are computed again.\n" +
+                    "Cancel - do nothing.");
+            }
+
+            if (state.IsComplete)
+            {
+                var runAgain = _messageService.ShowQuetion($"All {state.TotalUnits} runs of this K range are already complete. Do you want to compute them again?");
+                return runAgain ? false : null;
+            }
+
+            return false;
+        }
+
+        private string DescribeInterruptedRun(string prefix, string fullSetFolderPath, int kFrom, int kTo, int iterations)
+        {
+            try
+            {
+                var state = _structureInteractionService.GetResultsState(fullSetFolderPath, kFrom, kTo, iterations);
+                StructureProgress = state.TotalUnits == 0 ? 0 : 100.0 * state.CompletedUnits / state.TotalUnits;
+                return state.CompletedUnits > 0
+                    ? $"{prefix}: {state.CompletedUnits} of {state.TotalUnits} runs completed (press Start to continue)"
+                    : $"{prefix} at {StructureProgress:F0}%";
+            }
+            catch (Exception) { return $"{prefix} at {StructureProgress:F0}%"; }
+        }
+
+        /// <summary>Short description of the run shown in the tooltip of the set.</summary>
+        private string BuildSetSummary(int kFrom, int kTo, int iterations)
+        {
+            var model = new List<string>
+            {
+                NoAdmixParam ? "no admixture" : "admixture",
+                FreqsCorrParam ? "correlated freqs" : "independent freqs"
+            };
+            if (LinkageParam) model.Add("linkage");
+            if (LocPriorParam) model.Add("LOCPRIOR");
+            if (UsePopInfoParam) model.Add("USEPOPINFO");
+
+            return $"{DataFileName}: K {kFrom}-{kTo} x {iterations} it., burn-in {BurnInParam}, reps {NumRepsParam}; {string.Join(", ", model)}";
         }
         private bool CanStartStructure()
         {

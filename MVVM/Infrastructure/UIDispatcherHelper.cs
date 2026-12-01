@@ -7,10 +7,13 @@ namespace GenotypeApplication.MVVM.Infrastructure
     {
         public static void RunOnUI(Action action)
         {
-            if (Application.Current.Dispatcher.CheckAccess())
+            var dispatcher = Application.Current?.Dispatcher;
+
+            // no WPF application (e.g. unit tests) or already on the UI thread
+            if (dispatcher == null || dispatcher.CheckAccess())
                 action();
             else
-                Application.Current.Dispatcher.BeginInvoke(action, DispatcherPriority.Render);
+                dispatcher.BeginInvoke(action, DispatcherPriority.Render);
         }
     }
 }

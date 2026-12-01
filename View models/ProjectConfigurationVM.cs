@@ -92,52 +92,6 @@ namespace GenotypeApplication.View_models
             PROJECT_DEFAULT_PATH = PathConstants.PROJECT_DEFAULT_PATH;
 
             _isNewProject = true;
-
-#if EXPERIMENTAL
-            AddTestData();
-#endif
-        }
-
-        private void AddTestData()
-        {
-            RecentProjects.Add(new RecentProjectModel
-            {
-                Name = "MyProject.prj",
-                Path = @"C:\Projects\MyProject",
-                LastModified = DateTime.Now.AddHours(-2)
-            });
-
-            RecentProjects.Add(new RecentProjectModel
-            {
-                Name = "TestProject.prj",
-                Path = @"D:\Work\TestProject",
-                LastModified = DateTime.Now.AddDays(-1)
-            });
-
-            RecentProjects.Add(new RecentProjectModel
-            {
-                Name = "Demo.prj",
-                Path = @"C:\Users\UserName\Documents\Demo",
-                LastModified = DateTime.Now.AddDays(-3)
-            });
-            RecentProjects.Add(new RecentProjectModel
-            {
-                Name = "Demo.prj",
-                Path = @"C:\Users\UserName\Documents\Demo",
-                LastModified = DateTime.Now.AddDays(-3)
-            });
-            RecentProjects.Add(new RecentProjectModel
-            {
-                Name = "Demo.prj",
-                Path = @"C:\Users\UserName\Documents\Demo",
-                LastModified = DateTime.Now.AddDays(-3)
-            });
-            RecentProjects.Add(new RecentProjectModel
-            {
-                Name = "Demo.prj",
-                Path = @"C:\Users\UserName\Documents\Demo",
-                LastModified = DateTime.Now.AddDays(-3)
-            });
         }
 
 
@@ -454,7 +408,7 @@ namespace GenotypeApplication.View_models
 
                     mainWindow.Closed += (s, e) =>
                     {
-                        App.ResetGlobalCts();
+                        AppLifetime.Reset();
                         Application.Current.MainWindow = window;
                         window.Show();
                     };
@@ -475,33 +429,29 @@ namespace GenotypeApplication.View_models
                 return false;
             }
 
-            try
+            var projectModel = ProjectConfigurationModel.Create(projectName, projectPath, isParallelEnabled, coresCount);
+            await _projectService.CreateAsync(projectModel);
+
+            _projectModel = projectModel;
+            ProjectCreatedAt = _projectModel.CreatedAt;
+            ProjectLastModified = _projectModel.LastModified;
+
+            if (ProjectIsParallelEnabled)
             {
-                var projectModel = ProjectConfigurationModel.Create(projectName, projectPath, isParallelEnabled, coresCount);
-                await _projectService.CreateAsync(projectModel);
-
-                _projectModel = projectModel;
-                ProjectCreatedAt = _projectModel.CreatedAt;
-                ProjectLastModified = _projectModel.LastModified;
-
-                if (ProjectIsParallelEnabled)
+                if (_projectModel.CoresCount == _maxCores)
                 {
-                    if (_projectModel.CoresCount == _maxCores)
-                    {
-                        IsAllCores = true;
-                    }
-                    else
-                    {
-                        SelectedCores = _projectModel.CoresCount;
-                        IsSelectionCores = true;
-                    }
+                    IsAllCores = true;
                 }
-                else SelectedCores = 1;
-
-                _recentProjectsService.AddProject(_projectModel);
-                return true;
+                else
+                {
+                    SelectedCores = _projectModel.CoresCount;
+                    IsSelectionCores = true;
+                }
             }
-            catch (Exception) { throw; }
+            else SelectedCores = 1;
+
+            _recentProjectsService.AddProject(_projectModel);
+            return true;
         }
         private async Task<bool> UpdateProjectAsync(string projectName, string projectPath, bool isParallelEnabled, int coresCount)
         {

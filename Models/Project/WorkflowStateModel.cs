@@ -71,9 +71,20 @@ namespace GenotypeApplication.Models.Project
 
         public SetModel CreateNewSet(string name)
         {
-            var newSet = new SetModel { Name = name, IsCurrent = true };
+            var newSet = new SetModel { Name = name, IsCurrent = true, CreatedAt = DateTime.Now };
             SetModelsList.Add(newSet);
             return newSet;
+        }
+        public void AddSet(SetModel set)
+        {
+            SetModelsList.Add(set);
+            StateRefreshed?.Invoke();
+        }
+        /// <summary>Notifies all tabs that processing flags of the set were changed outside of a run.</summary>
+        public void RefreshSet(SetModel set)
+        {
+            StateRefreshed?.Invoke();
+            CurrentSetChanged?.Invoke(set);
         }
         public void RemoveSet(SetModel set)
         {
@@ -181,10 +192,7 @@ namespace GenotypeApplication.Models.Project
 
 
 
-        //public event Action? NewSetCreated;
-        //public void NotifyNewSetCreated()
         //{
-        //    NewSetCreated?.Invoke();
         //}
     }
 }
