@@ -49,6 +49,16 @@ namespace GenotypeApplication.MVVM.Infrastructure
             {
                 await _execute(parameter);
             }
+            catch (OperationCanceledException) { }
+            catch (Exception ex)
+            {
+                // async void: an unhandled exception here would terminate the application
+                System.Windows.MessageBox.Show(
+                    $"An unexpected error occurred: {ex.Message}",
+                    "Error",
+                    System.Windows.MessageBoxButton.OK,
+                    System.Windows.MessageBoxImage.Error);
+            }
             finally
             {
                 _isExecuting = false;

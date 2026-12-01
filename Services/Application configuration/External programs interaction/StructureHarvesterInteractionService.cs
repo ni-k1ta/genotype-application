@@ -79,7 +79,7 @@ namespace GenotypeApplication.Services.Application_configuration.External_progra
             var fullStructureHarvesterExecutableFilePath = Path.Combine(EXTERNAL_PROGRAMS_FOLDER_PATH, STRUCTURE_HARVESTER_EXECUTABLE_FILE_NAME);
             if (!File.Exists(fullStructureHarvesterExecutableFilePath)) throw new FileNotFoundException();
 
-            var ct = CancellationTokenSource.CreateLinkedTokenSource(App.GlobalCts.Token);
+            using var ct = CancellationTokenSource.CreateLinkedTokenSource(App.GlobalCts.Token);
             var token = ct.Token;
 
             IsRunning = true;
@@ -125,6 +125,21 @@ namespace GenotypeApplication.Services.Application_configuration.External_progra
                 process.BeginErrorReadLine();
 
                 await process.WaitForExitAsync(token);
+
+                // Structure Harvester may fail (e.g. too few K values for the Evanno method) - check that the expected output exists
+                bool evannoMissing = evannoParam && !File.Exists(Path.Combine(fullResultsFolderPath, "evanno.txt"));
+                bool clumppMissing = clumppOutputParam && !Directory.EnumerateFiles(fullResultsFolderPath).Any(f =>
+                    f.EndsWith(".indfile", StringComparison.OrdinalIgnoreCase) ||
+                    f.EndsWith(".popfile", StringComparison.OrdinalIgnoreCase));
+
+                if (process.ExitCode != 0 || evannoMissing || clumppMissing)
+                {
+                    _logger.Error($"Structure Harvester finished with exit code {process.ExitCode}.");
+                    throw new InvalidOperationException(
+                        evannoMissing ? "Evanno results were not produced (the method requires at least 3 consecutive K values and more than one iteration per K)." :
+                        clumppMissing ? "CLUMPP input files were not produced." :
+                        $"Structure Harvester exited with code {process.ExitCode}.");
+                }
             }
             catch (OperationCanceledException) when (process is { HasExited: false })
             {

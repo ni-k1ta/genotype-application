@@ -186,7 +186,11 @@ namespace GenotypeApplication.View_models
         }
         private void ValidateKRange()
         {
-            var args = (KFrom, KTo, int.Max(2, PredefinedStructureKStart), PredefinedStructureKEnd);
+            // Distruct works on CLUMPP results, so K must lie within the CLUMPP range (when it is known)
+            bool clumppRangeKnown = PredefinedCLUMPPKEnd > 0;
+            var args = clumppRangeKnown
+                ? (KFrom, KTo, int.Max(2, PredefinedCLUMPPKStart), PredefinedCLUMPPKEnd)
+                : (KFrom, KTo, int.Max(2, PredefinedStructureKStart), PredefinedStructureKEnd);
             ValidateProperty(args, _kRangeValidator.Validate, nameof(KFrom));
             ValidateProperty(args, _kRangeValidator.Validate, nameof(KTo));
         }
@@ -198,7 +202,7 @@ namespace GenotypeApplication.View_models
             set
             {
                 if (SetField(ref _parametersName, value))
-                    _parameterNameValidator.Validate(value);
+                    ValidateProperty(value, _parameterNameValidator.Validate);
             }
         }
         public string INFILE_LABEL_ATOP //
@@ -713,9 +717,9 @@ namespace GenotypeApplication.View_models
                 var exportedFolderPath = Path.Combine(fullCurrentSetFolderPath, DistructConstants.DISTRUCT_FOLDER_NAME, clumppConfigurationName, configurationName, DistructConstants.DISTRUCT_RESULTS_FOLDER_NAME, "Exported");
                 Process.Start("explorer.exe", $"/select,\"{exportedFolderPath}\"");
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                throw;
+                _messageService.ShowError($"An error occurred while exporting results for K={k}: {ex.Message}");
             }
             finally
             {

@@ -390,13 +390,23 @@ namespace GenotypeApplication.Services.Application_configuration.External_progra
                     unitLogger.Error($"[K={job.K}] {e.Data}");
                 };
 
+                var fullOutFilePath = Path.Combine(workingDirectory, job.OutFilePath);
+                if (File.Exists(fullOutFilePath)) File.Delete(fullOutFilePath);
+
                 process.Start();
                 process.BeginOutputReadLine();
                 process.BeginErrorReadLine();
 
-                //Debug.WriteLine($"Started [K={job.K}] PID={process.Id}");
-
                 await process.WaitForExitAsync(ct);
+
+                // Distruct returns a non-zero exit code even on success and leaves an empty .ps file on failure,
+                // so the result is judged by the output file only
+                if (!File.Exists(fullOutFilePath) || new FileInfo(fullOutFilePath).Length == 0)
+                {
+                    unitLogger.Error($"[K={job.K}] Distruct did not produce the output file.");
+                    _cts?.Cancel();
+                    throw new InvalidOperationException($"Distruct did not produce results for K={job.K}.");
+                }
 
                 //Debug.WriteLine($"Finished [K={job.K}] ExitCode={process.ExitCode}");
 
@@ -568,9 +578,12 @@ namespace GenotypeApplication.Services.Application_configuration.External_progra
 
                 process = new Process { StartInfo = startInfo, EnableRaisingEvents = true };
                 process.Start();
-                string stdout = process.StandardOutput.ReadToEnd();
-                string stderr = process.StandardError.ReadToEnd();
+                // read both streams asynchronously so the UI thread is not blocked and the pipes cannot deadlock
+                var stdoutTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
+                var stderrTask = process.StandardError.ReadToEndAsync(cancellationToken);
                 await process.WaitForExitAsync(cancellationToken);
+                string stdout = await stdoutTask;
+                string stderr = await stderrTask;
 
                 Debug.WriteLine($"Exit code: {process.ExitCode}");
                 Debug.WriteLine($"STDOUT: {stdout}");
@@ -892,18 +905,20 @@ namespace GenotypeApplication.Services.Application_configuration.External_progra
                 EnableRaisingEvents = true
             };
 
-            var tcs = new TaskCompletionSource<int>();
-            process.Exited += (s, e) => tcs.SetResult(process.ExitCode);
             process.ErrorDataReceived += (s, e) =>
             {
                 if (e.Data != null)
-                    errorOutput.AppendLine(e.Data);
+                    lock (errorOutput) errorOutput.AppendLine(e.Data);
             };
 
             process.Start();
             process.BeginErrorReadLine();
-            await tcs.Task;
+            // WaitForExitAsync also waits until the redirected stream is fully read (Exited may fire earlier)
+            await process.WaitForExitAsync();
+            var bboxExitCode = process.ExitCode;
             process.Dispose();
+
+            ThrowIfGhostscriptCouldNotStart(bboxExitCode);
 
             var output = errorOutput.ToString();
             var match = Regex.Match(output, @"%%HiResBoundingBox:\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)");
@@ -926,6 +941,18 @@ namespace GenotypeApplication.Services.Application_configuration.External_progra
 
             return (width, height);
         }
+        private static void ThrowIfGhostscriptCouldNotStart(int exitCode)
+        {
+            // 0xC0000135 STATUS_DLL_NOT_FOUND / 0xC000007B STATUS_INVALID_IMAGE_FORMAT
+            if (exitCode == unchecked((int)0xC0000135) || exitCode == unchecked((int)0xC000007B))
+            {
+                throw new Exception(
+                    "Ghostscript could not be started because required system libraries are missing. " +
+                    "Make sure the files vcruntime140.dll, vcruntime140_1.dll and msvcp140.dll are present in the 'External programs' folder, " +
+                    "or install the Microsoft Visual C++ Redistributable (x64): https://aka.ms/vs/17/release/vc_redist.x64.exe");
+            }
+        }
+
         private async Task RunGhostscriptAsync(string exeFilePath, string arguments)
         {
             var errorOutput = new StringBuilder();
@@ -943,29 +970,26 @@ namespace GenotypeApplication.Services.Application_configuration.External_progra
                 EnableRaisingEvents = true
             };
 
-            var tcs = new TaskCompletionSource<int>();
-            process.Exited += (s, e) =>
-            {
-                tcs.SetResult(process.ExitCode);
-            };
-
             process.ErrorDataReceived += (s, e) =>
             {
                 if (e.Data != null)
-                    errorOutput.AppendLine(e.Data);
+                    lock (errorOutput) errorOutput.AppendLine(e.Data);
             };
 
             process.Start();
             process.BeginErrorReadLine();
 
-            var exitCode = await tcs.Task;
+            await process.WaitForExitAsync();
+            var exitCode = process.ExitCode;
 
             process.Dispose();
+
+            ThrowIfGhostscriptCouldNotStart(exitCode);
 
             if (exitCode != 0)
             {
                 throw new Exception(
-                    $"Ghostscript завершился с ошибкой (код {exitCode}): {errorOutput}");
+                    $"Ghostscript exited with an error (code {exitCode}): {errorOutput}");
             }
         }
 

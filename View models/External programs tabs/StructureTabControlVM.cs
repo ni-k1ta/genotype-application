@@ -1052,7 +1052,17 @@ namespace GenotypeApplication.View_models
                 StopStructureCommand.NotifyCanExecuteChanged();
                 IsRunning = false;
                 if (StructureStopped)
+                {
                     _structureInteractionService.DeleteResults(fullCurrentSetFolderPath);
+
+                    // results were removed, so the set must not stay marked as processed by Structure
+                    if (currentSet.IsStructureProcessed)
+                    {
+                        WorkflowState.MarkUnprocessedAndRefreshStage(currentSet, ProcessingStage);
+                        try { await _setConfigurationService.SaveConfigFileAsync(fullCurrentSetFolderPath, currentSet); }
+                        catch (Exception ex) { _logger.Error($"Failed to save set configuration: {ex.Message}"); }
+                    }
+                }
             }
         }
         private bool CanStartStructure()

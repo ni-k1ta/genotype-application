@@ -8,6 +8,8 @@
 A Windows desktop application that automates population structure analysis of genotype data. It wraps the standard command-line toolchain — **STRUCTURE → Structure Harvester → CLUMPP → Distruct** — in a single project-based GUI: from loading a data file to exporting the final bar plot.
 
 > Developed as a bachelor's thesis at Brno University of Technology (VUT), within the Automation and Measurement Technology study programme.
+>
+> **Note:** the version developed and submitted as part of the bachelor's thesis is [v1.0.0](https://github.com/ni-k1ta/genotype-application/releases/tag/v1.0.0). All later versions (v1.1.0 and newer) are independent improvements made after the thesis and are not part of it.
 
 ## Features
 
@@ -50,6 +52,7 @@ Recently opened projects are listed on the start screen (`recent_projects.json` 
 | `CLUMPP.exe` | [CLUMPP](https://rosenberglab.stanford.edu/clumpp.html) — alignment of replicate cluster runs |
 | `distructWindows1.1.exe` | [Distruct](https://rosenberglab.stanford.edu/distruct.html) — cluster membership plots |
 | `gswin64c.exe`, `gsdll64.dll` | [Ghostscript](https://www.ghostscript.com/) — PostScript to image / PDF conversion |
+| `vcruntime140.dll`, `vcruntime140_1.dll`, `msvcp140.dll` | [Microsoft Visual C++ Redistributable](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist) runtime required by Ghostscript (app-local deployment) |
 
 These programs are distributed by their respective authors under their own licenses.
 
@@ -58,8 +61,8 @@ These programs are distributed by their respective authors under their own licen
 Requires the [.NET 8 SDK](https://dotnet.microsoft.com/download) or newer.
 
 ```powershell
-dotnet build -c Release
-dotnet run
+dotnet build GenotypeApplication.csproj -c Release
+dotnet run --project GenotypeApplication.csproj
 ```
 
 Dependencies: [Extended.Wpf.Toolkit](https://github.com/xceedsoftware/wpftoolkit), [gong-wpf-dragdrop](https://github.com/punker76/gong-wpf-dragdrop), [Microsoft.Xaml.Behaviors.Wpf](https://github.com/microsoft/XamlBehaviorsWpf), [OxyPlot](https://github.com/oxyplot/oxyplot).

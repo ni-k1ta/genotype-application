@@ -131,17 +131,15 @@ namespace GenotypeApplication.View_models
         }
         #endregion
 
-        private async void RebuildGraphComboBoxItems()
+        private void RebuildGraphComboBoxItems()
         {
             var itemsToAdd = new List<SetModel>();
 
+            // Evanno results may exist even when Structure Harvester was run without the CLUMPP output option
             foreach (SetModel item in FilteredSetModelsList)
             {
-                if (item.IsAvailableForStage(SetProcessingStage.CLUMPP))
-                {
-                    var (evanno, _) = await _structureHarvesterInteractionService.LoadConfiguration(Path.Combine(_fullProjectFolderPath, item.Name));
-                    if (evanno) itemsToAdd.Add(item);
-                }
+                var evannoFilePath = Path.Combine(_fullProjectFolderPath, item.Name, StructureHarvesterConstants.STRUCTURE_HARVESTER_FOLDER_NAME, StructureHarvesterConstants.STRUCTURE_HARVESTER_RESULTS_FOLDER_NAME, "evanno.txt");
+                if (File.Exists(evannoFilePath)) itemsToAdd.Add(item);
             }
 
             UIDispatcherHelper.RunOnUI(() =>
@@ -236,14 +234,23 @@ namespace GenotypeApplication.View_models
                 StructureHarvesterProgress = 100;
                 StructureHarvesterProgressText = $"[{setName}] Completed";
             }
+            catch (OperationCanceledException)
+            {
+                StructureHarvesterIsIndeterminate = false;
+                StructureHarvesterProgress = 0;
+                StructureHarvesterProgressText = $"[{setName}] Stopped.";
+            }
             catch (Exception ex)
             {
+                StructureHarvesterIsIndeterminate = false;
+                StructureHarvesterProgress = 0;
                 _messageService.ShowError($"An error occurred while running Structure Harvester for set {setName}. {ex.Message} See logs for details.");
                 StructureHarvesterProgressText = $"[{setName}] Stopped by error.";
             }
             finally
             {
                 IsRunning = false;
+                RebuildGraphComboBoxItems();
             }
         }
         private bool CanStartStructureHarvester()

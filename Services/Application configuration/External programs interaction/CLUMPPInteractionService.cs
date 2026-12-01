@@ -464,6 +464,9 @@ namespace GenotypeApplication.Services.Application_configuration.External_progra
                     unitLogger.Error($"[K={job.K}] {e.Data}");
                 };
 
+                var fullOutFilePath = Path.Combine(workingDirectory, job.OutFilePath);
+                if (File.Exists(fullOutFilePath)) File.Delete(fullOutFilePath);
+
                 process.Start();
                 process.BeginOutputReadLine();
                 process.BeginErrorReadLine();
@@ -471,6 +474,13 @@ namespace GenotypeApplication.Services.Application_configuration.External_progra
                 process.StandardInput.Close();
 
                 await process.WaitForExitAsync(ct);
+
+                if (!File.Exists(fullOutFilePath))
+                {
+                    unitLogger.Error($"[K={job.K}] CLUMPP did not produce the output file (exit code {process.ExitCode}).");
+                    _cts?.Cancel();
+                    throw new InvalidOperationException($"CLUMPP did not produce results for K={job.K} ({(job.DataType == "-p" ? "populations" : "individuals")}).");
+                }
 
                 if (!string.IsNullOrWhiteSpace(highestHLine))
                 {

@@ -30,6 +30,7 @@ namespace GenotypeApplication.Services.Application_configuration.External_progra
         public event Action<double>? ProgressChanged;
         private readonly Dictionary<(int k, int iteration), double> _unitProgress = new();
         int _totalUnits = 1;
+        private string? _failureMessage;
 
         private ProgramLogger _logger;
         public StructureInteractionService(IDirectoryService directoryService, IFileService fileService, ProgramLogger logger)
@@ -198,6 +199,7 @@ namespace GenotypeApplication.Services.Application_configuration.External_progra
             _cts = CancellationTokenSource.CreateLinkedTokenSource(App.GlobalCts.Token);
             var token = _cts.Token;
             IsRunning = true;
+            _failureMessage = null;
 
             using var semaphore = new SemaphoreSlim(coresCount, coresCount);
 
@@ -218,7 +220,17 @@ namespace GenotypeApplication.Services.Application_configuration.External_progra
                     return (completed, _totalUnits);
                 }));
 
-                await Task.WhenAll(tasks);
+                try
+                {
+                    await Task.WhenAll(tasks);
+                }
+                catch (OperationCanceledException) when (_failureMessage != null)
+                {
+                    // execution was cancelled because one of the runs failed, not by the user
+                }
+
+                if (_failureMessage != null)
+                    throw new InvalidOperationException(_failureMessage);
 
                 var validK = Enumerable.Range(kFrom, kTo - kFrom + 1).ToHashSet();
                 var validIterations = Enumerable.Range(1, iterations).ToHashSet();
@@ -326,8 +338,10 @@ namespace GenotypeApplication.Services.Application_configuration.External_progra
 
                 if (process.ExitCode != 0)
                 {
-                    _cts?.Cancel();
+                    Interlocked.CompareExchange(ref _failureMessage, $"Structure failed on K={k}, iteration {iteration} (exit code {process.ExitCode}).", null);
                     unitLogger.Error($"Error on [K={k}, i={iteration}] step. ExitCode={process.ExitCode}. Execution has been stopped.");
+                    _cts?.Cancel();
+                    return;
                 }
 
                 var (completed, total) = reportProgress();

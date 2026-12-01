@@ -332,7 +332,7 @@ namespace GenotypeApplication.View_models
             set 
             {
                 if (SetField(ref _configurationName, value))
-                    _parameterNameValidator.Validate(value);
+                    ValidateProperty(value, _parameterNameValidator.Validate);
             }
         }
         public CLUMPPConfigurationModel? SelectedComboBoxConfigurationParameters
