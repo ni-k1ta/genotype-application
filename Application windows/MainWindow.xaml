@@ -10,13 +10,12 @@
         xmlns:oxy="http://oxyplot.org/wpf"
         mc:Ignorable="d"
         Title="Genotype application"
-        MinHeight="850"
-        MinWidth="1200"
-        Width="1213"
-        Height="850"
+        MinHeight="600"
+        MinWidth="1000"
+        Width="1300"
+        Height="900"
         UseLayoutRounding="True"
         SnapsToDevicePixels="True"
-        ResizeMode="CanMinimize"
         WindowStartupLocation="CenterScreen"
         DataContext="{Binding MainWindowVM}">
 
@@ -66,10 +65,13 @@
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
+        <!-- the tabs take the free space, the bottom row (log and progress) keeps the height of the progress panel -->
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="2" />
-            <RowDefinition Height="*" />
+            <RowDefinition Height="*"
+                           MinHeight="250" />
+            <RowDefinition Height="4" />
+            <RowDefinition Height="Auto"
+                           MinHeight="100" />
         </Grid.RowDefinitions>
 
         <GridSplitter Grid.Column="1"
@@ -89,9 +91,8 @@
                   Grid.Column="0"
                   Margin="5,5,5,0"
                   HorizontalAlignment="Stretch"
-                  VerticalAlignment="Top"
+                  VerticalAlignment="Stretch"
                   MinWidth="250"
-                  Height="587"
                   ItemsSource="{Binding ProjectExplorer.RootNodes}">
 
             <TreeView.ItemContainerStyle>
@@ -442,7 +443,7 @@
                         </GroupBox>
 
                         <GroupBox x:Name="runLenghtGroupBox"
-                                  Header="Run lenght"
+                                  Header="Run length"
                                   Grid.Column="0"
                                   Grid.Row="1"
                                   IsEnabled="{Binding ConfigurationEnable, UpdateSourceTrigger=PropertyChanged}">
@@ -1243,7 +1244,7 @@
                                                 Margin="10,0,0,0"
                                                 IsEnabled="{Binding ConfigurationEnabled, UpdateSourceTrigger=PropertyChanged}">
                                         <CheckBox x:Name="evannoCheckBox"
-                                                  Content="Use evanno method"
+                                                  Content="Use Evanno method"
                                                   IsChecked="{Binding EvannoParam, UpdateSourceTrigger=PropertyChanged}" />
                                         <CheckBox x:Name="clumppOutputCheckBox"
                                                   Content="Generate output for CLUMPP"
@@ -1313,62 +1314,38 @@
                                 <oxy:PlotView Model="{Binding MeanLogLKPlotModel, UpdateSourceTrigger=PropertyChanged}"
                                               Grid.Row="1"
                                               Grid.Column="0"
-                                              Width="441.1"
-                                              Height="211.644190120697"
+                                              MinWidth="300"
+                                              Height="240"
                                               Margin="0,5,5,5"
                                               HorizontalAlignment="Stretch"
                                               DefaultTrackerTemplate="{StaticResource CleanTracker}" />
-                                <!--<TextBox Grid.Row="1"
-                                     Grid.Column="0"
-                                     Width="441.1"
-                                     Height="211.644190120697"
-                                     Margin="0,5,5,5"
-                                     HorizontalAlignment="Stretch" />-->
 
                                 <oxy:PlotView Model="{Binding FirstDiffLKPlotModel, UpdateSourceTrigger=PropertyChanged}"
                                               Grid.Row="1"
                                               Grid.Column="1"
-                                              Width="441.1"
-                                              Height="211.644190120697"
+                                              MinWidth="300"
+                                              Height="240"
                                               Margin="0,5,0,5"
                                               HorizontalAlignment="Stretch"
                                               DefaultTrackerTemplate="{StaticResource CleanTracker}" />
-                                <!--<TextBox Grid.Row="1"
-                                     Grid.Column="1"
-                                     Width="441.1"
-                                     Height="211.644190120697"
-                                     Margin="0,5,0,5"
-                                     HorizontalAlignment="Stretch" />-->
 
                                 <oxy:PlotView Model="{Binding SecondDiffLKPlotModel, UpdateSourceTrigger=PropertyChanged}"
                                               Grid.Row="2"
                                               Grid.Column="0"
-                                              Width="441.1"
-                                              Height="211.644190120697"
+                                              MinWidth="300"
+                                              Height="240"
                                               Margin="0,0,5,0"
                                               HorizontalAlignment="Stretch"
                                               DefaultTrackerTemplate="{StaticResource CleanTracker}" />
-                                <!--<TextBox Grid.Row="2"
-                                     Grid.Column="0"
-                                     Width="441.1"
-                                     Height="211.644190120697"
-                                     Margin="0,0,5,0"
-                                     HorizontalAlignment="Stretch" />-->
 
                                 <oxy:PlotView Model="{Binding DeltaKPlotModel, UpdateSourceTrigger=PropertyChanged}"
                                               Grid.Row="2"
                                               Grid.Column="1"
-                                              Width="441.1"
-                                              Height="211.644190120697"
+                                              MinWidth="300"
+                                              Height="240"
                                               Margin="0,0,0,0"
                                               HorizontalAlignment="Stretch"
                                               DefaultTrackerTemplate="{StaticResource CleanTracker}" />
-                                <!--<TextBox Grid.Row="2"
-                                     Grid.Column="1"
-                                     Width="441.1"
-                                     Height="211.644190120697"
-                                     Margin="0,0,0,0"
-                                     HorizontalAlignment="Stretch" />-->
 
                             </Grid>
                         </GroupBox>
@@ -1388,15 +1365,16 @@
                 <ScrollViewer VerticalScrollBarVisibility="Auto"
                               HorizontalScrollBarVisibility="Auto">
 
+                    <!-- aligned to the top left corner like the other tabs -->
                     <Grid>
                         <Grid.RowDefinitions>
-                            <RowDefinition Height="120" />
+                            <RowDefinition Height="0" />
                             <RowDefinition Height="Auto" />
                             <RowDefinition />
                         </Grid.RowDefinitions>
 
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="0" />
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
@@ -2171,6 +2149,7 @@
                                                 <Button x:Name="resetExportFolderButton"
                                                         DockPanel.Dock="Right"
                                                         Content="✕"
+                                                        Width="22"
                                                         Margin="3,0,0,0"
                                                         ToolTip="Use the default folder (Results\Exported of the configuration)"
                                                         Style="{StaticResource Rounded}"
@@ -2178,6 +2157,7 @@
                                                 <Button x:Name="selectExportFolderButton"
                                                         DockPanel.Dock="Right"
                                                         Content="..."
+                                                        Width="22"
                                                         Margin="3,0,0,0"
                                                         ToolTip="Select the export folder"
                                                         Style="{StaticResource Rounded}"
@@ -2187,9 +2167,8 @@
                                                              Text="{Binding ExportFolderPath, UpdateSourceTrigger=PropertyChanged}"
                                                              ToolTip="{Binding ExportFolderPath}"
                                                              IsReadOnly="True"
-                                                             FontWeight="Light"
-                                                             MinWidth="120" />
-                                                    <TextBlock Text="Default export folder"
+                                                             FontWeight="Light" />
+                                                    <TextBlock Text="Default folder"
                                                                Foreground="LightGray"
                                                                Margin="5,0,0,1"
                                                                VerticalAlignment="Center"

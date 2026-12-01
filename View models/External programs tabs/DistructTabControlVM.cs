@@ -188,6 +188,14 @@ namespace GenotypeApplication.View_models
         {
             // Distruct works on CLUMPP results, so K must lie within the CLUMPP range (when it is known)
             bool clumppRangeKnown = PredefinedCLUMPPKEnd > 0;
+
+            // no set selected yet - the allowed range is unknown, nothing to highlight
+            if (!clumppRangeKnown && PredefinedStructureKEnd == 0)
+            {
+                ClearErrors(nameof(KFrom));
+                ClearErrors(nameof(KTo));
+                return;
+            }
             var args = clumppRangeKnown
                 ? (KFrom, KTo, int.Max(2, PredefinedCLUMPPKStart), PredefinedCLUMPPKEnd)
                 : (KFrom, KTo, int.Max(2, PredefinedStructureKStart), PredefinedStructureKEnd);
@@ -202,7 +210,7 @@ namespace GenotypeApplication.View_models
             set
             {
                 if (SetField(ref _parametersName, value))
-                    ValidateProperty(value, _parameterNameValidator.Validate);
+                    ValidateName(value);
             }
         }
         public string INFILE_LABEL_ATOP //
@@ -798,6 +806,7 @@ namespace GenotypeApplication.View_models
                         _isCreatingNewConfiguration = true;
                         _wasSaved = false;
                         ConfigurationName = string.Empty;
+                        ResetProgress(); // the progress of the previously selected configuration is not relevant
 
                         _selectedConfigurationParameters = null;
                     }

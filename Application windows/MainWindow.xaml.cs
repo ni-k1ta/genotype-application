@@ -2,17 +2,9 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
-using System.Text;
 using System.Windows;
 using GenotypeApplication.MVVM.Infrastructure;
 using System.Windows.Controls;
-using System.Windows.Data;
-using System.Windows.Documents;
-using System.Windows.Input;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
-using System.Windows.Navigation;
-using System.Windows.Shapes;
 
 namespace GenotypeApplication
 {
@@ -24,6 +16,22 @@ namespace GenotypeApplication
         public MainWindow()
         {
             InitializeComponent();
+            FitToWorkArea();
+        }
+
+        /// <summary>On small screens the window opens maximized instead of extending beyond the screen.</summary>
+        private void FitToWorkArea()
+        {
+            var workArea = SystemParameters.WorkArea;
+
+            if (Width > workArea.Width || Height > workArea.Height)
+            {
+                MinWidth = Math.Min(MinWidth, workArea.Width);
+                MinHeight = Math.Min(MinHeight, workArea.Height);
+                Width = Math.Min(Width, workArea.Width);
+                Height = Math.Min(Height, workArea.Height);
+                WindowState = WindowState.Maximized;
+            }
         }
 
         protected override void OnClosing(CancelEventArgs e)

@@ -606,7 +606,7 @@ namespace GenotypeApplication.View_models
             set
             {
                 if (SetField(ref _setName, value))
-                    ValidateProperty(value, _parameterNameValidator.Validate);
+                    ValidateName(value);
             }
         }
         public int KFrom

@@ -89,6 +89,18 @@ namespace GenotypeApplication.View_models.External_programs_tabs
         protected IValidator<string> _pathValidator;
         protected IValidator<string> _parameterNameValidator;
 
+        /// <summary>
+        /// Validates a set/configuration name. An empty name is not highlighted: it is the normal state after
+        /// choosing "Create new" (saving is disabled until a name is entered, the field shows a placeholder).
+        /// </summary>
+        protected void ValidateName(string value, [System.Runtime.CompilerServices.CallerMemberName] string? propertyName = null)
+        {
+            if (propertyName == null) return;
+
+            if (string.IsNullOrEmpty(value)) ClearErrors(propertyName);
+            else ValidateProperty(value, _parameterNameValidator.Validate, propertyName);
+        }
+
         protected ExternalProgramTabVMBase(WorkflowStateModel workflowState, SetProcessingStage stage, int coresCount, string fullProjectFolderPath, SetConfigurationService setConfigurationService, IDirectoryService directoryService, IFileService fileService, IMessageService messageService, IDialogService dialogService, LoggerService loggerService, IValidator<string> pathValidator, IValidator<string> parameterNameValidator, IValidator<(int kStart, int kEnd, int startLimited, int endLimited)> kRangeValidator)
         {
             WorkflowState = workflowState;

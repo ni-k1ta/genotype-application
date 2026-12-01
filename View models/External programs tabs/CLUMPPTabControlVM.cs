@@ -201,6 +201,14 @@ namespace GenotypeApplication.View_models
 
         private void ValidateKRange()
         {
+            // no set selected yet - the allowed range is unknown, nothing to highlight
+            if (PredefinedStructureKEnd == 0)
+            {
+                ClearErrors(nameof(KFrom));
+                ClearErrors(nameof(KTo));
+                return;
+            }
+
             var args = (KFrom, KTo, int.Max(2, PredefinedStructureKStart), PredefinedStructureKEnd);
             ValidateProperty(args, _kRangeValidator.Validate, nameof(KFrom));
             ValidateProperty(args, _kRangeValidator.Validate, nameof(KTo));
@@ -329,7 +337,7 @@ namespace GenotypeApplication.View_models
             set 
             {
                 if (SetField(ref _configurationName, value))
-                    ValidateProperty(value, _parameterNameValidator.Validate);
+                    ValidateName(value);
             }
         }
         public CLUMPPConfigurationModel? SelectedComboBoxConfigurationParameters
@@ -350,6 +358,7 @@ namespace GenotypeApplication.View_models
                         _isCreatingNewConfiguration = true;
                         _wasSaved = false;
                         ConfigurationName = string.Empty;
+                        ResetProgress(); // the progress of the previously selected configuration is not relevant
 
                         _currentCLUMPPConfigurationModel = null;
                     }
