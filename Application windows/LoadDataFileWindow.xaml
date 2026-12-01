@@ -220,7 +220,7 @@
                                           IsChecked="{Binding PhenotypeParam, UpdateSourceTrigger=PropertyChanged}" />
                                 <DockPanel LastChildFill="False">
                                     <CheckBox x:Name="extraColumnsCheckBox"
-                                              Content="Other extra colums"
+                                              Content="Other extra columns"
                                               DockPanel.Dock="Left"
                                               IsChecked="{Binding ExtraColsParam, UpdateSourceTrigger=PropertyChanged}" />
                                     <xctk:IntegerUpDown x:Name="extraColumnsNumIntUpDown"
