@@ -405,7 +405,7 @@
                         </GroupBox>
 
                         <GroupBox x:Name="runLenghtGroupBox"
-                                  Header="Run lenght"
+                                  Header="Run length"
                                   Grid.Column="0"
                                   Grid.Row="1"
                                   IsEnabled="{Binding ConfigurationEnable, UpdateSourceTrigger=PropertyChanged}">
@@ -1205,7 +1205,7 @@
                                                 Margin="10,0,0,0"
                                                 IsEnabled="{Binding ConfigurationEnabled, UpdateSourceTrigger=PropertyChanged}">
                                         <CheckBox x:Name="evannoCheckBox"
-                                                  Content="Use evanno method"
+                                                  Content="Use Evanno method"
                                                   IsChecked="{Binding EvannoParam, UpdateSourceTrigger=PropertyChanged}" />
                                         <CheckBox x:Name="clumppOutputCheckBox"
                                                   Content="Generate output for CLUMPP"
